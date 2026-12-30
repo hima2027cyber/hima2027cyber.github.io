@@ -1,8 +1,9 @@
-self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
-self.addEventListener('fetch', e => {
-  if (e.request.mode !== 'navigate') return;
-  e.respondWith(fetch(e.request).catch(() => new Response(
-    '<meta charset="utf-8"><h2 dir="rtl" style="text-align:center;margin-top:40vh">مفيش نت، حاول تاني</h2>',
-    {headers: {'Content-Type': 'text/html; charset=utf-8'}})));
-});
+// opens from the phone's copy, then refreshes it in the background
+const CACHE="shilla-v1",FILES=["./","index.html","ludo.html","logo.webp"];
+self.addEventListener("install",e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)))});
+self.addEventListener("activate",e=>e.waitUntil(self.clients.claim()));
+self.addEventListener("fetch",e=>{const u=new URL(e.request.url);
+  if(e.request.method!=="GET"||u.origin!==location.origin||!u.href.startsWith(self.registration.scope)||u.pathname.includes("/__/"))return;
+  e.respondWith(caches.open(CACHE).then(async c=>{const key=u.origin+u.pathname,hit=await c.match(key);
+    const net=fetch(e.request,{cache:"no-cache"}).then(r=>{if(r.ok)c.put(key,r.clone());return r});
+    if(hit){e.waitUntil(net.catch(()=>{}));return hit}return net}))});
