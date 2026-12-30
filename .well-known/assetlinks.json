@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "io.github.hima2027cyber.twa",
+        "sha256_cert_fingerprints": ["59:15:B1:EA:05:9F:57:88:EE:8F:96:8A:D2:34:59:2D:99:8F:E9:42:A1:14:A8:74:2D:DE:24:20:09:82:E5:5E"]
+      }
+    }]
