@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>كسر الطوب</title>
+<meta name="claude:search" content="لعبة كسر طوب بستايل أتاري. حرّك المضرب باللمس أو الماوس أو الأسهم لترد الكرة وتكسر الصفوف الملونة. Breakout style arcade game.">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:dark}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(circle at 50% 30%,#2a1b5c,#090616 75%);color:#eee;font:700 18px system-ui,sans-serif;display:flex;flex-direction:column;align-items:center}
+header{display:flex;justify-content:space-between;width:min(100%,420px);padding:10px 12px;box-sizing:border-box}
+#box{flex:1;min-height:0;width:100%;display:flex;justify-content:center;align-items:center}
+canvas{max-width:100%;max-height:100%;aspect-ratio:2/3;touch-action:none;border:1px solid #7c6cff66;border-radius:20px;box-shadow:0 0 40px #6b4dff55;background:#0d0922;box-sizing:border-box}
+</style>
+<script src="game-ui.js"></script>
+</head>
+<body>
+<header><span>مرحلة <b id="v">1</b>/50</span><span>النقط <b id="s">0</b></span><span>الأرواح <b id="l">3</b></span></header>
+<div id="box"><canvas id="c" width="400" height="600"></canvas></div>
+<script>
+const c=document.getElementById('c'),g=c.getContext('2d');
+const colors=['#ff5d8f','#c77dff','#9b7bff','#4cc9f0','#5ce6a1','#ffc857'];
+const shapes=[
+['الحيطة',(r,i)=>r<5],
+['الهرم',(r,i)=>Math.abs(i-3.5)<=r*.6+.5],
+['الماسة',(r,i)=>Math.abs(i-3.5)+Math.abs(r-3.5)<=4],
+['الشطرنج',(r,i)=>(r+i)%2==0],
+['العواميد',(r,i)=>i%3!=2],
+['القلب',(r,i)=>['01100110','11111111','11111111','01111110','00111100','00011000'][r]?.[i]=='1'],
+['الإطار',(r,i)=>r==0||r==7||i==0||i==7||(r>2&&r<5&&i>2&&i<5)],
+['الزجزاج',(r,i)=>(i+Math.abs(r%6-3))%4<2],
+['إكس',(r,i)=>Math.abs(i-r)<2||Math.abs(7-i-r)<2],
+['الممرات',(r,i)=>r%2==0||i==(r%4==1?0:7)]];
+let bricks,steel,px=160,pw=80,x,y,vx,vy,fire=0,score=0,lives=3,level=1,state='start',bits=[],trail=[],keys={},audio,tick=0;
+try{level=Math.min(50,Math.max(1,+localStorage.getItem('lvl')||1))}catch(e){}
+function beep(f){try{audio=audio||new AudioContext();const o=audio.createOscillator(),v=audio.createGain();o.type='square';o.frequency.value=f;v.gain.value=.03;o.connect(v).connect(audio.destination);o.start();o.stop(audio.currentTime+.05)}catch(e){}}
+function hud(){v.textContent=level;document.getElementById('s').textContent=score;l.textContent=lives}
+const v=document.getElementById('v'),l=document.getElementById('l');
+function build(){
+ try{localStorage.setItem('lvl',level)}catch(e){}
+ const tier=Math.floor((level-1)/10),shape=shapes[(level-1)%10][1];
+ bricks=[];steel=[];
+ for(let r=0;r<8;r++)for(let i=0;i<8;i++)if(shape(r,i))bricks.push({x:i*50+2,y:50+r*22,w:46,h:18,col:colors[(r+tier)%6],hp:(r*3+i+level)%10<tier*2?2:1});
+ const n=Math.min(4,1+Math.floor(level/15));
+ for(let k=0;k<n;k++){const b=bricks[(level*7+k*Math.floor(bricks.length/n))%bricks.length];b.fire=true;b.hp=1}
+ if(level>2){const rows=level<15?1:level<35?2:3,count=Math.min(4,1+Math.floor(level/9));
+  for(let r=0;r<rows;r++)for(let k=0;k<count;k++){const i=(k*2+r+level)%8;
+   steel.push({bx:i*50+4,x:i*50+4,y:260+r*65,w:42,h:12,move:level>20?(r%2?-1:1):0})}}
+ pw=Math.max(52,90-level*.8);fire=0;serve();hud()}
+function serve(){trail=[];fire=0;x=px+pw/2;y=538;const s=4.2+level*.08;vx=(Math.random()<.5?-1:1)*s*.6;vy=-s*.8}
+function start(){
+ if(state==='play')return;
+ if(state==='over'){lives=3;score=0;build()}
+ if(state==='win'){level=1;lives=3;score=0;build()}
+ state='play'}
+function move(e){const r=c.getBoundingClientRect();px=Math.max(0,Math.min(400-pw,(e.clientX-r.left)/r.width*400-pw/2))}
+c.onpointerdown=e=>{move(e);start()};c.onpointermove=move;
+onkeydown=e=>{keys[e.key]=1;if(e.key===' ')start()};onkeyup=e=>keys[e.key]=0;
+const hit=b=>x+6>b.x&&x-6<b.x+b.w&&y+6>b.y&&y-6<b.y+b.h;
+function bounce(b,ox){if(ox+6>b.x&&ox-6<b.x+b.w)vy=-vy;else vx=-vx}
+function burst(b,col){for(let k=0;k<10;k++)bits.push({x:b.x+b.w/2,y:b.y+8,vx:Math.random()*4-2,vy:Math.random()*4-2,a:1,col})}
+function kill(b){const i=bricks.indexOf(b);if(i<0)return;bricks.splice(i,1);score+=10;burst(b,b.fire?'#ff7a00':b.col);if(b.fire){fire=360;beep(880)}}
+function move1(f){
+ const ox=x,oy=y;x+=vx*f;y+=vy*f;
+ if(x<6||x>394){vx=x<6?Math.abs(vx):-Math.abs(vx);beep(220)}
+ if(y<6){vy=Math.abs(vy);beep(220)}
+ if(vy>0&&y>=544&&oy<=562&&x>px-6&&x<px+pw+6){
+  const s=Math.hypot(vx,vy),a=Math.max(-1,Math.min(1,(x-px-pw/2)/(pw/2+6)))*1.05;
+  vx=s*Math.sin(a);vy=-s*Math.cos(a);y=544;beep(330)}
+ const w=steel.find(hit);
+ if(w){if(fire){steel.splice(steel.indexOf(w),1);burst(w,'#ff7a00')}else{bounce(w,ox);x=ox;y=oy}beep(160)}
+ const b=bricks.find(hit);
+ if(b){if(fire)kill(b);else{bounce(b,ox);x=ox;y=oy;if(--b.hp<=0)kill(b)}score+=1;hud();beep(520)}}
+function step(){
+ tick++;
+ if(keys.ArrowLeft)px=Math.max(0,px-8);
+ if(keys.ArrowRight)px=Math.min(400-pw,px+8);
+ steel.forEach(w=>w.x=w.bx+w.move*Math.sin(tick/60)*45);
+ if(state!=='play'){if(state==='start'||state==='wait'){x=px+pw/2;y=538}return}
+ if(fire)fire--;
+ move1(.5);move1(.5);
+ if(!bricks.length){beep(990);if(level===50){state='win';return}
+  level++;if(level%5===1)lives++;build();state='wait';return}
+ if(y>610){lives--;hud();beep(110);if(lives){serve();state='wait'}else state='over'}
+ trail.push([x,y]);if(trail.length>10)trail.shift()}
+function pill(a,b,w,h,r,col){g.fillStyle=g.shadowColor=col;g.shadowBlur=10;g.beginPath();g.roundRect?g.roundRect(a,b,w,h,r):g.rect(a,b,w,h);g.fill();g.shadowBlur=0}
+function text(t,a,b,size){g.fillStyle='#fff';g.textAlign='center';g.direction='rtl';g.font='bold '+size+'px system-ui,sans-serif';g.fillText(t,a,b)}
+function draw(){
+ g.clearRect(0,0,400,600);
+ bricks.forEach(b=>{
+  if(b.fire){const f=Math.sin(tick/6+b.x)*3;
+   pill(b.x,b.y,b.w,b.h,6,'#ff4d00');pill(b.x+6,b.y+4,b.w-12,b.h-6,6,'#ffd000');text('🔥',b.x+23,b.y+13+f/3,15)}
+  else{pill(b.x,b.y,b.w,b.h,6,b.col);if(b.hp>1){g.strokeStyle='#fff';g.lineWidth=2;g.strokeRect(b.x+4,b.y+4,b.w-8,b.h-8)}}});
+ steel.forEach(w=>{pill(w.x,w.y,w.w,w.h,3,'#8a93b8');g.fillStyle='#dfe4ff';g.fillRect(w.x+5,w.y+3,w.w-10,2)});
+ pill(px,550,pw,12,6,fire?'#ff9500':'#7ee8ff');
+ bits=bits.filter(p=>p.a>0);bits.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.a-=.03;g.globalAlpha=Math.max(0,p.a);g.fillStyle=p.col;g.fillRect(p.x,p.y,4,4)});g.globalAlpha=1;
+ const col=fire?'#ff6a00':'#fff';
+ trail.forEach((t,i)=>{g.globalAlpha=i/(fire?14:30);const r=fire?8:5;pill(t[0]-r,t[1]-r,r*2,r*2,r,col)});g.globalAlpha=1;
+ if(state!=='over'&&state!=='win')pill(x-6,y-6,12,12,6,col);
+ if(fire)text('🔥 كورة نارية '+Math.ceil(fire/60),200,30,18);
+ if(state!=='play'){
+  if(state==='over')text('خسرت! دوس تعيد المرحلة',200,450,22);
+  else if(state==='win')text('مبروك! خلصت الـ٥٠ مرحلة',200,450,22);
+  else{text('مرحلة '+level+': '+shapes[(level-1)%10][0],200,440,24);text('دوس عشان تبدأ',200,475,18)}}}
+let last=0,acc=0;
+function loop(t){acc+=Math.min(100,t-last);last=t;while(acc>=16.67){step();acc-=16.67}draw();requestAnimationFrame(loop)}
+build();requestAnimationFrame(loop);
+</script>
+</body>
+</html>

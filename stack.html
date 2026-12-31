@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>رصّة زمان</title>
+<meta name="claude:search" content="لعبة أشكال بتنزل من فوق، حرّكها ولفّها وكمّل الصفوف. شكل جهاز ألعاب قديم. Retro falling blocks puzzle.">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(circle at 50% 20%,#1c2250,#07070f 75%);color:#e8ecff;font:700 17px system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center}
+header{display:flex;gap:18px;padding:6px}
+canvas{height:min(62vh,150vw);aspect-ratio:9/16;background:#0b0d1c;border:2px solid #00e5ff;border-radius:18px;box-shadow:0 0 28px #00e5ff66;touch-action:none}
+nav{direction:ltr;display:flex;gap:12px;padding:12px 0 24px}
+button{width:64px;height:64px;border-radius:50%;border:0;background:#161a36;color:#00e5ff;font:700 26px system-ui;box-shadow:0 0 14px #00e5ff55,inset 0 0 0 2px #00e5ff;touch-action:manipulation;user-select:none}
+button:active{transform:translateY(4px);box-shadow:0 0 24px #00e5ff}
+nav button:nth-child(2),nav button:nth-child(3){color:#ff3df2;box-shadow:0 0 14px #ff3df255,inset 0 0 0 2px #ff3df2}
+</style>
+<script src="game-ui.js"></script>
+</head>
+<body>
+<header><span>النقط <b id="s">0</b></span><span>المستوى <b id="l">1</b></span><span>الأحسن <b id="h">0</b></span></header>
+<canvas id="c" width="270" height="480"></canvas>
+<nav><button data-k="L" aria-label="شمال">◀</button><button data-k="T" aria-label="لف">⟳</button><button data-k="D" aria-label="نزّل">▼</button><button data-k="R" aria-label="يمين">▶</button></nav>
+<script>
+const g=c.getContext('2d'),W=9,H=16;
+const shapes=[['111'],['11','10'],['11','11'],['1111'],['111','010'],['110','011'],['101','111'],['100','111'],['1'],['010','111','010']].map(s=>s.map(r=>[...r].map(Number)));
+let board,p,nx,score,best=0,state='start',acc=0,last=0;
+try{best=+localStorage.getItem('best')||0}catch(e){}
+const pick=()=>shapes[Math.random()*shapes.length|0];
+const level=()=>1+Math.floor(score/500);
+const clash=(m,x,y)=>m.some((r,j)=>r.some((v,i)=>v&&(x+i<0||x+i>=W||y+j>=H||board[y+j]?.[x+i])));
+function spawn(){p={m:nx,x:3,y:0,col:['#00e5ff','#ff3df2','#b6ff00','#7c4dff','#ff9100','#00ffa3','#ff2d6f','#2979ff','#ffea00','#d500f9'][shapes.indexOf(nx)]};nx=pick();if(clash(p.m,p.x,p.y))state='over'}
+function reset(){board=Array.from({length:H},()=>Array(W).fill(0));score=0;nx=pick();spawn();hud()}
+function hud(){s.textContent=score;l.textContent=level();if(score>best){best=score;try{localStorage.setItem('best',best)}catch(e){}}h.textContent=best}
+function lock(){p.m.forEach((r,j)=>r.forEach((v,i)=>{if(v)board[p.y+j][p.x+i]=p.col}));
+ const keep=board.filter(r=>r.some(v=>!v)),n=H-keep.length;
+ while(keep.length<H)keep.unshift(Array(W).fill(0));board=keep;score+=10+n*n*100;hud();spawn()}
+function key(k){
+ if(state!=='play'){if(state==='over')reset();state='play';return}
+ if(k==='L'&&!clash(p.m,p.x-1,p.y))p.x--;
+ if(k==='R'&&!clash(p.m,p.x+1,p.y))p.x++;
+ if(k==='D'){clash(p.m,p.x,p.y+1)?lock():p.y++}
+ if(k==='T'){const m=p.m[0].map((_,i)=>p.m.map(r=>r[i]).reverse());for(const d of[0,-1,1,-2])if(!clash(m,p.x+d,p.y)){p.m=m;p.x+=d;break}}}
+let hold;
+document.querySelectorAll('button').forEach(b=>{b.onpointerdown=()=>{const k=b.dataset.k;key(k);clearInterval(hold);if(k!=='T')hold=setInterval(()=>state==='play'&&key(k),140)};b.onpointerup=b.onpointerleave=b.onpointercancel=()=>clearInterval(hold)});
+c.onpointerdown=()=>key('T');
+onkeydown=e=>{const k={ArrowLeft:'L',ArrowRight:'R',ArrowDown:'D',ArrowUp:'T',' ':'T'}[e.key];if(k){e.preventDefault();key(k)}};
+function dot(x,y,r,col){g.fillStyle=col;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+function cell(x,y,col){const a=x*30,b=y*30;if(!col){dot(a+15,b+15,1.5,'#2a2f55');return}
+ g.fillStyle=g.shadowColor=col;g.shadowBlur=10;g.beginPath();g.roundRect?g.roundRect(a+2,b+2,26,26,5):g.rect(a+2,b+2,26,26);g.fill();g.shadowBlur=0;
+ g.fillStyle='#fff5';g.fillRect(a+6,b+5,18,4)}
+function draw(){g.clearRect(0,0,270,480);board.forEach((r,y)=>r.forEach((v,x)=>cell(x,y,v)));
+ if(state!=='over')p.m.forEach((r,j)=>r.forEach((v,i)=>v&&cell(p.x+i,p.y+j,p.col)));
+ if(state!=='play'){g.fillStyle='#161a36ee';g.fillRect(20,200,230,80);g.fillStyle='#fff';g.textAlign='center';g.direction='rtl';g.font='bold 22px system-ui';g.fillText(state==='over'?'خلصت! دوس تعيد':'دوس عشان تبدأ',135,248)}}
+function loop(t){if(state==='play'){acc+=Math.min(100,t-last);if(acc>Math.max(120,750-level()*65)){acc=0;key('D')}}last=t;draw();requestAnimationFrame(loop)}
+reset();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
