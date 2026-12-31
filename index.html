@@ -485,7 +485,7 @@ function Bubbles({ctx,msgs,msgsRef,room}){
     msgs.filter(m=>!ctx.me.blocked?.includes(m.uid)&&!ctx.me.nomsg?.includes(m.uid)).map(m=>{const mine=m.uid===ctx.me.id,u=ctx.byId[m.uid];
       return R("div",{key:m.id,className:"sh-msg"+(mine?" mine":"")},!mine&&R("button",{type:"button",onClick:()=>u&&ctx.profile(u.id)},R(Av,{u,s:30})),
         R("div",{className:"sh-bubble"+(m.gift?" gift":"")},(room||!mine)&&u&&R("strong",null,room?.createdBy===m.uid?"👑 ":room?.admins?.includes(m.uid)?"🛡 ":"",u.name,R(Vip,{u})),
-          m.img?.startsWith("data:image/")&&R("img",{src:m.img,alt:"صورة"}),m.text&&R("p",null,m.text),m.game&&!mine&&R(Btn,{kind:"gold sm",onClick:()=>m.game.k==="xo"?ctx.xo(m.game.code):ctx.ludo(m.game.code)},"▶ العب دلوقتي"),
+          m.img?.startsWith("data:image/")&&R("img",{src:m.img,alt:"صورة"}),m.text&&R("p",null,m.text),m.game&&!mine&&R(Btn,{kind:"gold sm",onClick:()=>m.game.k==="xo"?ctx.xo(m.game.code):m.game.k==="domino"?ctx.domino(m.game.code):ctx.ludo(m.game.code)},"▶ العب دلوقتي"),
           R("small",null,timeOf(m.at),(mine||On()||room?.createdBy===ctx.me.id)&&R("button",{type:"button",onClick:()=>confirm("تمسح الرسالة؟")&&du(Ee(msgsRef,m.id)).catch(ge)},"مسح"))))}),
     R("div",{ref:end}))}
 function Composer({ctx,chat,msgsRef,extra}){
@@ -778,12 +778,12 @@ function XOGame({ctx,code:start,onClose}){
       net&&!g?.o&&R(Btn,{kind:"gold wide",onClick:invite},"💌 ادعي صاحبك")))}
 function InvitePick({ctx,inv,onClose}){const [sent,setSent]=useS([]);
   const send=async u=>{const id=[ctx.me.id,u.id].sort().join("_");try{if(!ctx.chats.some(c=>c.id===id))await Qd(cref(id),{type:"private",name:"",members:[ctx.me.id,u.id],createdBy:ctx.me.id,room:crypto.randomUUID()});
-    await fu(mn(fe,"chats",id,"messages"),{uid:ctx.me.id,at:Jd(),text:"تعالى العب معايا "+(inv.k==="xo"?"XO ❌⭕":"لودو 🎲"),game:inv});await je(cref(id),{lastAt:Date.now(),lastBy:ctx.me.id});setSent(x=>[...x,u.id])}catch(e){ge(e)}};
+    await fu(mn(fe,"chats",id,"messages"),{uid:ctx.me.id,at:Jd(),text:"تعالى العب معايا "+({xo:"XO ❌⭕",domino:"دومينو 🁫"}[inv.k]??"لودو 🎲"),game:inv});await je(cref(id),{lastAt:Date.now(),lastBy:ctx.me.id});setSent(x=>[...x,u.id])}catch(e){ge(e)}};
   return R(Sheet,{title:"💌 ادعي صاحبك",onClose,full:true},R("div",{className:"sh-sheetbody"},!ctx.people.length&&Empty("مفيش حد تدعيه لسه"),ctx.people.slice(0,60).map(u=>R("div",{key:u.id,className:"sh-item"},R(Av,{u,s:38}),R("span",{className:"grow"},u.name),R(Btn,{kind:"main sm",disabled:sent.includes(u.id),onClick:()=>send(u)},sent.includes(u.id)?"اتبعتت ✓":"دعوة")))))}
 function LudoFrame({ctx,code,onClose,page}){window.ShillaExit=onClose;
   const src=useR(null);
   if(!src.current){window.ShillaBridge={db:{doc(path){const [c,id]=path.split("/"),ref=Ee(fe,c,id),wrap=s=>({exists:s.exists(),data:()=>s.data()});return{id,set:async d=>{if(id.startsWith("q_"))return Qd(ref,d);try{await je(ref,{...d,p:Ha(ctx.me.id)})}catch(e){await Qd(ref,{...d,p:[ctx.me.id],max:4})}},onSnapshot:(ok,fail)=>Kd(ref,s=>ok(wrap(s)),fail),get:()=>new Promise((res,rej)=>{let done=false,off;off=Kd(ref,s=>{if(done)return;done=true;res(wrap(s));setTimeout(()=>off?.())},rej)})}}},
-      newCode:async()=>{try{return await nextId("gs")}catch(e){warn(e);return "GS"+Math.floor(1e6+Math.random()*9e6)}},name:ctx.me.name,uid:ctx.me.id,invite:c=>ctx.invite("ludo",c),code:code??""};
+      newCode:async()=>{try{return await nextId("gs")}catch(e){warn(e);return "GS"+Math.floor(1e6+Math.random()*9e6)}},name:ctx.me.name,uid:ctx.me.id,invite:c=>ctx.invite(page?"domino":"ludo",c),code:code??""};
     src.current=page||"ludo.html"}
   return R("div",{className:"sh-ludo"},R("button",{type:"button",className:"sh-ludoclose",onClick:onClose},"✕ رجوع للتطبيق"),R("iframe",{title:"لودو",src:src.current,allow:"clipboard-write; autoplay"}))}
 const MINI={bricks:["🧱","كسر الطوب"],domino:["🁫","دومينو القعدة"],stack:["🏗️","رصّة زمان"]};
@@ -797,14 +797,14 @@ function Shell({me}){
   const people=li(()=>mn(fe,"users"),"u"),mineChats=li(()=>Yr(mn(fe,"chats"),ni("members","array-contains",me.id)),me.id),rooms=li(()=>Yr(mn(fe,"chats"),ni("type","==","party")),"p");
   const reports=li(()=>On()?Yr(mn(fe,"reports"),ni("status","==","open")):Yr(mn(fe,"posts"),ni("uid","==","-")),"badge");
   const ad=useDocData("config","ad"),turn=useDocData("config","turn");
-  const [game,setGame]=useS(null),[xog,setXog]=useS(null),[inv,setInv]=useS(null),[danger,setDanger]=useS(false),[tab,setTab]=useS("home"),[roomId,setRoom]=useS(null),[mini,setMini]=useS(false),[chatId,setChat]=useS(null),[sheet,setSheet]=useS(null),[prof,setProf]=useS(null),[fxq,setFxq]=useS([]),[ludo,setLudo]=useS(null),[answer,setAnswer]=useS(null),[create,setCreate]=useS(null),[adState,setAdState]=useS("wait"),[cat,setCat]=useS("all"),[find,setFind]=useS(""),[msgTab,setMsgTab]=useS("private"),[group,setGroup]=useS(null),[,setClock]=useS(0);
+  const [dcode,setDcode]=useS(""),[game,setGame]=useS(null),[xog,setXog]=useS(null),[inv,setInv]=useS(null),[danger,setDanger]=useS(false),[tab,setTab]=useS("home"),[roomId,setRoom]=useS(null),[mini,setMini]=useS(false),[chatId,setChat]=useS(null),[sheet,setSheet]=useS(null),[prof,setProf]=useS(null),[fxq,setFxq]=useS([]),[ludo,setLudo]=useS(null),[answer,setAnswer]=useS(null),[create,setCreate]=useS(null),[adState,setAdState]=useS("wait"),[cat,setCat]=useS("all"),[find,setFind]=useS(""),[msgTab,setMsgTab]=useS("private"),[group,setGroup]=useS(null),[,setClock]=useS(0);
   const byId=Object.fromEntries(people.map(u=>[u.id,u]));byId[me.id]=me;
   const others=people.filter(u=>u.id!==me.id&&!u.banned&&!me.blocked?.includes(u.id));
   const room=rooms.find(r=>r.id===roomId),chat=mineChats.find(c=>c.id===chatId);
   const fx=g=>setFxq(q=>[...q,g]);
   const remember=id=>ls.set("recent_"+me.id,[id,...ls.get("recent_"+me.id,[]).filter(i=>i!==id)].slice(0,20));
   const leaveRoom=r=>{if(r&&r.createdBy!==me.id)je(cref(r.id),{members:Xr(me.id),...Object.fromEntries(seatsOf(r,me.id).map(k=>["seats."+k,tn()]))}).catch(warn);else if(r)seatsOf(r,me.id).length&&je(cref(r.id),Object.fromEntries(seatsOf(r,me.id).map(k=>["seats."+k,tn()]))).catch(warn)};
-  const ctx={chats:mineChats,invite:(k,code)=>setInv({k,code}),xo:code=>{setSheet(null);setXog({code})},mini:k=>{setSheet(null);setGame(k)},me,byId,people:others,rooms,turn,fx,inRoom:!!room,
+  const ctx={chats:mineChats,invite:(k,code)=>setInv({k,code}),xo:code=>{setSheet(null);setXog({code})},mini:k=>{setSheet(null);setDcode("");setGame(k)},domino:c=>{setSheet(null);setDcode(c);setGame("domino")},me,byId,people:others,rooms,turn,fx,inRoom:!!room,
     profile:(id,d)=>{setSheet(null);setDanger(d===true);setProf(id)},room,everyone:people,
     giftTo:id=>{setProf(null);setSheet({k:"gifts",preset:[id]})},
     closeRoom:(forced)=>{!forced&&leaveRoom(room);setRoom(null);setMini(false)},
@@ -877,7 +877,7 @@ function Shell({me}){
     room&&R(Room,{key:room.id,ctx,room,hidden:mini}),
     room&&mini&&!ludo&&R("div",{className:"sh-float"},R("button",{type:"button",onClick:()=>{setSheet(null);setProf(null);setMini(false)}},R("img",{src:oy(room),alt:""}),R("span",null,room.name)),R("button",{type:"button","aria-label":"خروج من الغرفة",onClick:()=>ctx.closeRoom()},"✕")),
     ludo&&R(LudoFrame,{key:ludo.code??"new",ctx,code:ludo.code,onClose:()=>setLudo(null)}),
-    game==="domino"&&R(LudoFrame,{key:"domino",ctx,page:"domino.html",onClose:()=>setGame(null)}),
+    game==="domino"&&R(LudoFrame,{key:"domino"+dcode,ctx,code:dcode,page:"domino.html",onClose:()=>setGame(null)}),
     game&&game!=="domino"&&R(MiniGame,{id:game,onClose:()=>setGame(null)}),
     xog&&R(XOGame,{key:xog.code??"new",ctx,code:xog.code,onClose:()=>setXog(null)}),
     sheet?.k==="gifts"&&R(GiftBox,{ctx,preset:sheet.preset,onClose:()=>setSheet(null)}),

@@ -24,6 +24,7 @@ header{padding-inline-end:52px!important}
 #sg-box p{margin:8px 4px;line-height:1.700;font-size:.9rem}#sg-box button.main{background:linear-gradient(90deg,#8e1f9e,#d29a3a);justify-content:center}
 #sg-splash{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:linear-gradient(#f6edff,#fff7ec);color:#4c0d8f;font-family:sans-serif;transition:opacity .4s}#sg-splash img{width:170px;animation:sg-in .7s ease-out}#sg-splash b{font-size:1.400rem}#sg-splash i{width:160px;height:6px;border-radius:9px;background:#e6d6fb;overflow:hidden}#sg-splash i:after{content:"";display:block;height:100%;background:linear-gradient(90deg,#4c0d8f,#d29a3a);animation:sg-load 1.400s ease forwards}
 @keyframes sg-in{from{transform:scale(.7);opacity:0}}@keyframes sg-load{from{width:0}to{width:100%}}`;
+if(name==="domino")css.textContent+="#sg-gear{left:auto;right:8px}";
 document.head.append(css);
 document.addEventListener("DOMContentLoaded",()=>{
   const el=(tag,id,html)=>{const e=document.createElement(tag);e.id=id;e.innerHTML=html;document.body.append(e);return e};
