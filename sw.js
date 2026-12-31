@@ -1,5 +1,5 @@
 // opens from the phone's copy, then refreshes it in the background
-const CACHE="shilla-v13",FILES=["./","index.html","ludo.html","logo.webp","game-ui.js","bricks.html","domino.html","stack.html"];
+const CACHE="shilla-v15",FILES=["./","index.html","ludo.html","logo.webp","game-ui.js","bricks.html","domino.html","stack.html"];
 self.addEventListener("install",e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)))});
 self.addEventListener("activate",e=>e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch",e=>{const u=new URL(e.request.url);

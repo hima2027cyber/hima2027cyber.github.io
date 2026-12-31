@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Shilla</title>
+<html lang="ar" dir="rtl"><head><meta name="color-scheme" content="only light"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Shilla</title>
 <meta name="google-adsense-account" content="ca-pub-2369344425672420">
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2369344425672420"
      crossorigin="anonymous"></script>
@@ -155,9 +155,9 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create: if signedIn() && me() == uid && request.resource.data.role == 'user'
         && request.resource.data.banned == false && !('sid' in request.resource.data)
-        && !request.resource.data.keys().hasAny(['diamonds', 'charged', 'coins', 'dailyAt']);
+        && !request.resource.data.keys().hasAny(['diamonds', 'charged', 'coins', 'dailyAt', 'agent']);
       allow update: if isOwner() || (signedIn() && me() == uid
-        && !changed().hasAny(['role', 'banned', 'charged'])
+        && !changed().hasAny(['role', 'banned', 'charged', 'agent'])
         && walletOk()
         && (!changed().hasAny(['sid']) || (!('sid' in resource.data)
           && get(/databases/$(database)/documents/ids/$('u_' + string(request.resource.data.sid))).data.uid == uid)));
@@ -399,9 +399,20 @@ function useCall({chat,me,mic,video,turn}){
     return()=>{clearInterval(t);list.forEach(x=>x.src.disconnect())}},[micStream,remote]);
   return{muted,setMuted,remote,states,speaking:speaking.split(" "),camStream,connected:Object.values(states).filter(s=>s==="connected").length,failed:Object.values(states).includes("failed")}}
 const Media=({stream,tag="audio",muted,className})=>R(tag,{autoPlay:true,playsInline:true,muted,className,ref:el=>{if(el&&el.srcObject!==stream){el.srcObject=stream;el.play().catch(()=>{})}}});
+function Drag({children,className}){
+  const box=useR(null),pos=useR({x:12,y:12,on:false,sx:0,sy:0,bx:0,by:0});
+  useE(()=>{const el=box.current;if(!el)return;
+    const clamp=()=>{const p=el.parentElement.getBoundingClientRect();pos.current.x=Math.max(8,Math.min(p.width-el.offsetWidth-8,pos.current.x));pos.current.y=Math.max(8,Math.min(p.height-el.offsetHeight-8,pos.current.y));el.style.insetInlineStart=pos.current.x+"px";el.style.insetBlockStart=pos.current.y+"px"};
+    clamp();const ro=new ResizeObserver(clamp);ro.observe(el.parentElement);
+    const down=e=>{const t=e.touches?e.touches[0]:e;pos.current={...pos.current,on:true,sx:t.clientX,sy:t.clientY,bx:pos.current.x,by:pos.current.y};el.style.transition="none"};
+    const move=e=>{if(!pos.current.on)return;const t=e.touches?e.touches[0]:e;pos.current.x=pos.current.bx+(t.clientX-pos.current.sx);pos.current.y=pos.current.by+(t.clientY-pos.current.sy);clamp();e.preventDefault()};
+    const up=()=>{pos.current.on=false;el.style.transition=""};
+    el.addEventListener("pointerdown",down);addEventListener("pointermove",move,{passive:false});addEventListener("pointerup",up);
+    return()=>{ro.disconnect();el.removeEventListener("pointerdown",down);removeEventListener("pointermove",move);removeEventListener("pointerup",up)}},[]);
+  return R("div",{ref:box,className:"sh-drag "+(className||"")},children)}
 
 /* ===== عناصر عامة ===== */
-const Av=({u,s=44})=>u?.photo?R("img",{src:u.photo,alt:"",className:"sh-av",style:{width:s,height:s}}):R("span",{className:"sh-av",style:{width:s,height:s,fontSize:s*.45}},Array.from(u?.name||"؟")[0]);
+const Av=({u,s=44})=>u?.photo?R("img",{src:u.photo,alt:"",className:"sh-av"+(u.agent?" agent":""),style:{width:s,height:s}}):R("span",{className:"sh-av",style:{width:s,height:s,fontSize:s*.45}},Array.from(u?.name||"؟")[0]);
 const Btn=({children,kind="",...props})=>R("button",{type:"button",...props,className:"sh-btn "+kind},children);
 const Ico=({children,badge,label,...props})=>R("button",{type:"button","aria-label":label,title:label,...props,className:"sh-ico "+(props.className??"")},icon(children),badge?R("i",{className:"sh-badge"},badge===true?"":badge):null);
 const Sheet=({title,onClose,children,full})=>R("div",{className:"sh-veil",onClick:onClose},R("div",{className:"sh-sheet"+(full?" full":""),onClick:e=>e.stopPropagation()},R("div",{className:"sh-sheethead"},R("h2",null,title),R(Ico,{label:"قفل",onClick:onClose},"✕")),R("div",{className:"sh-sheetbody"},children)));
@@ -428,7 +439,7 @@ function Charge({ctx,onClose}){
   const [pack,setPack]=useS(PACKS[0]),[way,setWay]=useS("wallet"),[ref,setRef]=useS(""),[img,setImg]=useS(""),[busy,setBusy]=useS(false),to=cfg?.[way];
   const send=async e=>{e.preventDefault();if(!img)return alert("ارفق صورة التحويل");setBusy(true);try{await fu(mn(fe,"topups"),{uid:me.id,diamonds:pack[0],egp:pack[1],way,ref:ref.trim(),img,status:"open",at:Date.now()});setRef("");setImg("");alert("طلبك اتبعت. الماسات هتنزل بعد مراجعة التحويل")}catch(err){ge(err)}setBusy(false)};
   const swap=()=>{const n=Math.floor(+prompt("تحول كام ماسة لعملات؟ (الماسة = 10 عملات)","10"));if(n>0&&n<=(me.diamonds??0))je(uref(me.id),{diamonds:me.diamonds-n,coins:coinsOf(me)+n*10}).catch(ge)};
-  return R(Sheet,{title:"💎 شحن الماسات",onClose,full:true},R(Btn,{kind:"sm wide",onClick:()=>ctx.goto("gifts")},"🎁 صندوق الهدايا"),
+  return R(Sheet,{title:"💎 شحن الماسات",onClose,full:true},ctx.people.filter(u=>u.agent).map(u=>R("button",{key:u.id,type:"button",className:"sh-agent",onClick:()=>ctx.profile(u.id)},R(Av,{u,s:36}),R("b",null,u.name),R("span",null,"⭐ وكيل شحن"))),R(Btn,{kind:"sm wide",onClick:()=>ctx.goto("gifts")},"🎁 صندوق الهدايا"),
     R("div",{className:"sh-row between"},R("strong",null,"💎 ",me.diamonds??0,"  🪙 ",coinsOf(me)),R(Btn,{kind:"sm",disabled:!me.diamonds,onClick:swap},"حوّل ماسات لعملات")),
     R("div",{className:"sh-gifts"},PACKS.map(p=>R("button",{key:p[0],type:"button",className:"sh-pack"+(pack===p?" on":""),onClick:()=>setPack(p)},R("b",null,"💎"),R("span",null,p[0]),R("small",null,p[1]," ج.م")))),
     R(Tabs,{items:PAYS,value:way,onChange:setWay}),
@@ -587,10 +598,13 @@ function CallPanel({ctx,chat,onEnd}){
   useE(()=>{if(chat.ring?.by===ctx.me.id&&chat.declined===chat.ring.at){alert("المكالمة اترفضت");onEnd()}},[chat.declined]);
   useE(()=>{if(chat.type!=="private")return;const t=setTimeout(()=>{if(!had.current){alert("مفيش رد");onEnd()}},45000);return()=>{clearTimeout(t);je(cref(chat.id),{ring:tn()}).catch(warn)}},[]);
   return R("div",{className:"sh-call"+(video?" video":"")},
-    video&&R("div",{className:"sh-videos"},Object.entries(call.remote).map(([id,s])=>R(Media,{key:id,tag:"video",stream:s,muted:true,className:"remote"})),call.camStream&&R(Media,{tag:"video",stream:call.camStream,muted:true,className:"local"})),
+    video&&R("div",{className:"sh-videos"},
+      Object.keys(call.remote).length?Object.entries(call.remote).map(([id,s])=>R(Media,{key:id,tag:"video",stream:s,muted:true,className:"remote"})):R("div",{className:"sh-novideo"},R(Av,{u:ctx.byId[others[0]]??{},s:96}),R("span",null,others.length?"الكاميرا مقفولة عنده":"بيرن...")),
+      call.camStream&&R(Drag,{className:"sh-pip"},R(Media,{tag:"video",stream:call.camStream,muted:true,className:"local"}))),
+    !video&&R("div",{className:"sh-avcall"},R(Av,{u:ctx.byId[others[0]]??{},s:120})),
     Object.entries(call.remote).map(([id,s])=>R(Media,{key:id,stream:s})),
-    R("p",null,call.connected?"🟢 متصل":others.length?"بيتوصل...":"بيرن...",call.failed?" (بيعيد المحاولة)":""),
-    R("div",{className:"sh-row center"},R(Btn,{onClick:()=>call.setMuted(!call.muted)},call.muted?"🔇 المايك مقفول":"🎙 المايك"),R(Btn,{kind:"danger",onClick:onEnd},"إنهاء")))}
+    R("p",{className:"sh-callstatus"},call.connected?"🟢 متصل":others.length?"بيتوصل...":"بيرن...",call.failed?" (بيعيد المحاولة)":""),
+    R("div",{className:"sh-row center"},R(Btn,{onClick:()=>call.setMuted(!call.muted)},call.muted?"🔇":"🎙"),video&&R(Btn,{onClick:()=>call.setCam?.(c=>!c)},"📷"),R(Btn,{kind:"danger",onClick:onEnd},"📴 إنهاء")))}
 function GroupSet({ctx,chat,onClose}){
  const set=d=>je(cref(chat.id),d).catch(ge),pic=(key,size)=>e=>{const f=e.target.files[0];f&&uE(f,size).then(v=>set({[key]:v}))},ad=chat.admins??[];
  const file=(t,key,size)=>R("label",{className:"sh-pickbtn"},t,R("input",{type:"file",accept:"image/*",hidden:true,onChange:pic(key,size)}));
@@ -602,7 +616,8 @@ function ChatView({ctx,chat,title,autoCall,onBack}){
   useE(()=>{ls.set("seen_"+chat.id,Date.now())},[msgs.length]);
   useE(()=>{autoCall&&setOn(true)},[autoCall]);
   const start=async video=>{if(ctx.inRoom&&!confirm("هتخرج من الغرفة عشان تبدأ المكالمة؟"))return;ctx.inRoom&&ctx.closeRoom();
-    try{await je(cref(chat.id),{ring:{by:ctx.me.id,at:Date.now()},callVideo:video});setOn(true)}catch(e){ge(e)}};
+     if(chat.ring&&chat.ring.by!==ctx.me.id&&Date.now()-chat.ring.at<45000)return setOn(true);
+     try{await je(cref(chat.id),{ring:{by:ctx.me.id,at:Date.now()},callVideo:video});setOn(true)}catch(e){ge(e)}};
   const end=()=>{setOn(false);chat.type==="private"&&je(cref(chat.id),{ring:tn()}).catch(warn)};
   const priv=chat.type==="private";
   const [gs,setGs]=useS(false),boss=chat.createdBy===ctx.me.id||On(),muted=chat.type==="group"&&chat.onlyAdmins&&!boss&&!chat.admins?.includes(ctx.me.id);
@@ -801,7 +816,7 @@ function Admin({ctx,ad,onClose}){
     tab==="ad"&&R(AdAdmin,{ad}),tab==="turn"&&R(TurnAdmin,{turn:ctx.turn}),
     tab==="rules"&&R(RulesAdmin),tab==="pay"&&R(PayAdmin,{ctx}),
     tab==="reports"&&R(Frag,null,!open.length&&Empty("مفيش بلاغات جديدة ✅"),open.map(r=>R("div",{key:r.id,className:"sh-item wrap"},R("span",{className:"grow"},R("b",null,ctx.byId[r.target]?.name??"محذوف"),": ",r.reason," — من ",ctx.byId[r.by]?.name??"عضو"),R(Btn,{kind:"sm",onClick:()=>ctx.profile(r.target)},"الملف"),R(Btn,{kind:"sm danger",onClick:()=>ban(ctx.byId[r.target])},ctx.byId[r.target]?.banned?"فك":"حظر"),R(Btn,{kind:"sm",onClick:()=>je(Ee(fe,"reports",r.id),{status:"done"}).catch(ge)},"تم")))),
-    tab==="users"&&R(Frag,null,R("input",{className:"sh-input",placeholder:"اسم أو أيدي",value:q,onChange:e=>setQ(e.target.value)}),ctx.people.filter(u=>u.id!==ctx.me.id&&(u.name?.includes(q)||String(u.sid)===q)).slice(0,60).map(u=>R("div",{key:u.id,className:"sh-item"},R("button",{type:"button",className:"sh-row grow min0",onClick:()=>ctx.profile(u.id)},R(Av,{u,s:34}),R("span",null,u.name)),R(Btn,{kind:"sm gold",onClick:()=>{const n=Math.floor(+prompt("تضيف كام عملة لـ "+u.name+"؟","100"));n>0&&je(uref(u.id),{coins:coinsOf(u)+n}).catch(ge)}},"+🪙"),R(Btn,{kind:"sm",onClick:()=>{const n=Math.floor(+prompt("تضيف كام ماسة لـ "+u.name+"؟","100"));n>0&&addDia(u,n).catch(ge)}},"+💎"),R(Btn,{kind:"sm danger",onClick:()=>ban(u)},u.banned?"فك":"حظر")))),
+    tab==="users"&&R(Frag,null,R("input",{className:"sh-input",placeholder:"اسم أو أيدي",value:q,onChange:e=>setQ(e.target.value)}),ctx.people.filter(u=>u.id!==ctx.me.id&&(u.name?.includes(q)||String(u.sid)===q)).slice(0,60).map(u=>R("div",{key:u.id,className:"sh-item"},R("button",{type:"button",className:"sh-row grow min0",onClick:()=>ctx.profile(u.id)},R(Av,{u,s:34}),R("span",null,u.name)),R(Btn,{kind:"sm gold",onClick:()=>{const n=Math.floor(+prompt("تضيف كام عملة لـ "+u.name+"؟","100"));n>0&&je(uref(u.id),{coins:coinsOf(u)+n}).catch(ge)}},"+🪙"),R(Btn,{kind:"sm",onClick:()=>confirm((u.agent?"تلغي وكالة ":"تعيّن وكيل شحن: ")+u.name+"؟")&&je(uref(u.id),{agent:!u.agent}).catch(ge)},u.agent?"✖ وكيل":"💼 وكيل"),R(Btn,{kind:"sm",onClick:()=>{const n=Math.floor(+prompt("تضيف كام ماسة لـ "+u.name+"؟","100"));n>0&&addDia(u,n).catch(ge)}},"+💎"),R(Btn,{kind:"sm danger",onClick:()=>ban(u)},u.banned?"فك":"حظر")))),
     tab==="rooms"&&ctx.rooms.map(r=>R("div",{key:r.id,className:"sh-item"},R("span",{className:"grow"},r.name," (",r.members.length,")"),R(Btn,{kind:"sm",onClick:()=>ctx.join(r)},"دخول"),R(Btn,{kind:"sm danger",onClick:()=>confirm("تقفل الغرفة نهائي؟")&&du(cref(r.id)).catch(ge)},"قفل"))))}
 
 /* ===== الألعاب ===== */
@@ -905,8 +920,8 @@ function Shell({me}){
   const isFriend=c=>c.type!=="private"||me.following?.includes(c.members.find(i=>i!==me.id)),sorted=mineChats.slice().sort((a,b)=>(b.lastAt??0)-(a.lastAt??0)),chatList=sorted.filter(c=>c.type===msgTab&&isFriend(c)),strangers=sorted.filter(c=>!isFriend(c)&&c.lastAt&&!muted(c.members.find(i=>i!==me.id))),newStr=strangers.filter(unread).length;
   const row=c=>{const u=c.type==="private"?byId[c.members.find(i=>i!==me.id)]:{name:c.name};return R("button",{key:c.id,type:"button",className:"sh-row1",onClick:()=>{setSheet(null);setChat(c.id)}},R(Av,{u,s:48}),R("span",{className:"grow min0"},R("b",null,titleOf(c)),R("small",null,c.lastAt?new Date(c.lastAt).toLocaleString("ar-EG",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"")),unread(c)&&R("em",{className:"sh-new"},"جديد"))};
   const [tools,setTools]=useS(false),back=useR(null);
-back.current=()=>{const l=[[inv,()=>setInv(null)],[create,()=>setCreate(null)],[group,()=>setGroup(null)],[ludo,()=>setLudo(null)],[game,()=>setGame(null)],[xog,()=>setXog(null)],[prof,()=>setProf(null)],[sheet,()=>setSheet(null)],[chat,()=>setChat(null)],[room&&!mini,()=>setMini(true)],[tab!=="games",()=>setTab("games")]].find(x=>x[0]);l&&l[1]();return !!l};
-useE(()=>{const arm=()=>{history.state?.sh||history.pushState({sh:1},"")},pop=()=>{back.current()?arm():history.back()};addEventListener("pointerup",arm,true);addEventListener("popstate",pop);window.Notification?.permission==="default"&&addEventListener("pointerup",()=>Notification.requestPermission().then(x=>x==="granted"&&ls.set("notif",true)),{once:true});return()=>{removeEventListener("pointerup",arm,true);removeEventListener("popstate",pop)}},[]);
+back.current=()=>{const l=[[inv,()=>setInv(null)],[create,()=>setCreate(null)],[group,()=>setGroup(null)],[ludo,()=>setLudo(null)],[game,()=>setGame(null)],[xog,()=>setXog(null)],[prof,()=>setProf(null)],[sheet,()=>setSheet(null)],[chat,()=>setChat(null)],[room&&!mini,()=>setMini(true)],[tab!=="me",()=>setTab("me")]].find(x=>x[0]);l&&l[1]();return !!l};
+useE(()=>{const arm=()=>{const d=history.state?.d||0;d<12&&history.pushState({d:d+1},"")},pop=()=>{if(!back.current()){const d=history.state?.d||0;d&&history.go(-d)}};addEventListener("pointerup",arm,true);addEventListener("popstate",pop);window.Notification?.permission==="default"&&addEventListener("pointerup",()=>Notification.requestPermission().then(x=>x==="granted"&&ls.set("notif",true)),{once:true});return()=>{removeEventListener("pointerup",arm,true);removeEventListener("popstate",pop)}},[]);
 return R(Frag,null,
     chat?R(ChatView,{key:chat.id,ctx,chat,title:titleOf(chat),autoCall:autoCall===chat.id,onBack:()=>{setChat(null);setAutoCall(null)}}):R(Frag,null,
       R("header",{className:"sh-top"},R(oE,{small:true}),R("div",{className:"sh-row icons"},
@@ -985,7 +1000,17 @@ function App(){
 #shO b{color:#fff;font-size:1.6rem}#shO em{font:900 2rem sans-serif;color:#ffd867;text-shadow:0 0 18px #ffb300}
 #shO s{position:absolute;left:50%;top:45%;text-decoration:none;color:#ffd867;animation:shStar 2.2s ease-out both}
 @keyframes shOp{from{clip-path:circle(0)}to{clip-path:circle(120%)}}@keyframes shOut{to{opacity:0}}@keyframes shPop{from{transform:scale(0)}}@keyframes shStar{to{transform:translate(var(--x),var(--y)) rotate(220deg);opacity:0}}
-.sh-pickbtn,.sh-cover>span{display:block;text-align:center;padding:12px;border-radius:99px;border:2px solid #e9b23a;background:linear-gradient(#7a2bc0,#4b1491);color:#fff;font-weight:700;box-shadow:0 4px 0 #2e0b55;cursor:pointer}.sh-drawer{display:grid!important;grid-template-columns:1fr 1fr;gap:6px}.sh-drawer>:not(button){grid-column:1/-1}.sh-drawer>button{padding-block:6px;font-size:13px}</style>
+.sh-pickbtn,.sh-cover>span{display:block;text-align:center;padding:12px;border-radius:99px;border:2px solid #e9b23a;background:linear-gradient(#7a2bc0,#4b1491);color:#fff;font-weight:700;box-shadow:0 4px 0 #2e0b55;cursor:pointer}.sh-drawer{display:grid!important;grid-template-columns:1fr 1fr;gap:6px}.sh-drawer>:not(button){grid-column:1/-1}.sh-drawer>button{padding-block:6px;font-size:13px}:root{color-scheme:only light}.sh-av.agent{box-shadow:0 0 0 3px #ffc400,0 0 10px #ffc400}.sh-agent{display:flex;gap:8px;align-items:center;width:100%;padding:8px;border-radius:16px;border:2px solid #ffc400;background:#fff7d1;color:#4a2a00}.sh-agent span{margin-inline-start:auto;font-size:12px}
+.sh-ringbar{position:fixed!important;inset:0!important;z-index:9999;flex-direction:column;justify-content:center;gap:18px;background:linear-gradient(160deg,#6b1fb8,#160630)!important;color:#fff!important;font-size:22px;text-align:center}.sh-ringbar>span{flex:none!important}.sh-ringbar>span::before{content:"📲";display:block;font-size:64px;animation:shr 1s infinite}@keyframes shr{50%{transform:rotate(15deg) scale(1.15)}}.sh-ringbar button{min-width:150px;border-radius:99px;padding:14px}
+.sh-call{background:linear-gradient(160deg,#4b1491,#160630)!important}.sh-call button{border-radius:99px;padding:12px 20px}.sh-call{justify-content:flex-start}
+.sh-videos{position:relative;height:min(74vh,640px);background:#000;border-radius:26px;overflow:hidden;border:3px solid #9b5cf0;box-shadow:0 0 0 6px #ffffff14,0 14px 34px #0009,inset 0 0 40px #0006}
+.sh-videos video.remote{width:100%;height:100%;object-fit:cover;background:#120626}
+.sh-pip{position:absolute;width:112px;height:150px;border-radius:18px;overflow:hidden;border:2.5px solid #fff;box-shadow:0 6px 16px #0008;touch-action:none;z-index:4;cursor:grab}
+.sh-pip video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.sh-novideo{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#ddd;background:linear-gradient(160deg,#2b0a5c,#120626)}
+.sh-avcall{display:flex;justify-content:center;padding:30px 0}.sh-avcall .sh-av{box-shadow:0 0 0 8px #ffffff1f,0 0 40px #9b5cf099;width:140px!important;height:140px!important}
+.sh-callstatus{font-weight:700;letter-spacing:.3px}
+.sh-call .sh-row.center{gap:14px}.sh-call .sh-btn{width:56px;height:56px;border-radius:50%;font-size:22px;display:flex;align-items:center;justify-content:center;padding:0}</style>
 <script>
 window.shOwner=function(u){
   document.getElementById('shO')?.remove();

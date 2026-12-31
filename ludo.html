@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
-<head>
+<head><meta name="color-scheme" content="only light">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>شلة لودو</title>
@@ -87,7 +87,10 @@ section,.pl{border-width:1px;box-shadow:0 8px 24px #4c0b8c1f;backdrop-filter:blu
 #home [data-v] .big:nth-of-type(6n+1){background:linear-gradient(#ff5c7a,#d6164a)}#home [data-v] .big:nth-of-type(6n+2){background:linear-gradient(#2f9bff,#0a5fd1)}
 #home [data-v] .big:nth-of-type(6n+3){background:linear-gradient(#1fd36a,#078a3e)}#home [data-v] .big:nth-of-type(6n+4){background:linear-gradient(#ffb020,#d97a00)}
 #home [data-v] .big:nth-of-type(6n+5){background:linear-gradient(#a855f7,#6b1fb8)}#home [data-v] .big:nth-of-type(6n){background:linear-gradient(#14c8c8,#077d8a)}
-#home [data-v=main]>button:not(.big){font-size:12px;padding:8px}</style>
+#home [data-v=main]>button:not(.big){font-size:12px;padding:8px}:root{color-scheme:only light}body{background:radial-gradient(circle at 50% 20%,#35c8ff,#0a6fd1 55%,#4a3fae)!important}#home h2,#status{color:#fff}
+#home [data-v] .big{border:2px solid #ffffff90;box-shadow:0 5px 0 #0004,inset 0 8px 10px #fff4}#home [data-v] .big:active{transform:translateY(3px)}
+#home [data-v=main]>.big:nth-of-type(1){grid-column:1/-1}
+[class*=coin],#home~* [class*=score]{font-weight:800}#coinbar{display:flex;justify-content:center;gap:8px}#coinbar i{width:30px;height:30px;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2040%2040%27%3E%3Ccircle%20cx%3D%2720%27%20cy%3D%2720%27%20r%3D%2719%27%20fill%3D%27%23d98c00%27/%3E%3Ccircle%20cx%3D%2720%27%20cy%3D%2719%27%20r%3D%2717%27%20fill%3D%27%23ffd51f%27/%3E%3Ccircle%20cx%3D%2720%27%20cy%3D%2719%27%20r%3D%2713%27%20fill%3D%27%23ffbe0b%27%20stroke%3D%27%23fff3a0%27%20stroke-width%3D%272%27/%3E%3Cpath%20d%3D%27M20%209l3%207h7l-6%205%202%208-6-4-6%204%202-8-6-5h7z%27%20fill%3D%27%23fff8c4%27/%3E%3C/svg%3E")}#home p,#home [data-v]>div:not([class]){color:#fff!important}</style>
 </head>
 <body>
 <main>
@@ -98,6 +101,7 @@ section,.pl{border-width:1px;box-shadow:0 8px 24px #4c0b8c1f;backdrop-filter:blu
 <img id="logo" src="ludo-logo.webp" alt="Shilla شلة">
 <div class="hero"><img id="heroimg" alt="">
 <span class="pawn" style="--c:#d61f26;right:12%;top:0"></span><span class="pawn" style="--c:#1fa83a;left:12%;top:0"></span><span class="pawn" style="--c:#1565d8;right:2%;top:80px"></span><span class="pawn" style="--c:#e0a800;left:2%;top:80px"></span></div>
+<div id="coinbar" style="grid-column:1/-1"><i></i><i></i><i></i></div>
 <div class="seg"><button id="vc" class="on">🎲 كلاسيكي</button><button id="vt">💣 فخاخ</button></div>
 <button class="big gold" data-m="cpu2"><i>▶</i><span><b>العب دلوقتي</b><small>ضد الكمبيوتر</small></span></button>
 <button class="big" id="rand"><i>🎲</i><span><b>لاعب عشوائي</b><small>ندورلك على حد أونلاين</small></span></button>
