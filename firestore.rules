@@ -1,0 +1,170 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function isOwner() {
+      return signedIn() && request.auth.token.email == 'ebrahiemnasser2002@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+    function active() {
+      return signedIn() && get(/databases/$(database)/documents/users/$(me())).data.banned != true;
+    }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function chat(id) { return get(/databases/$(database)/documents/chats/$(id)).data; }
+    function member(id) { return active() && me() in chat(id).members; }
+
+    // coins: spend freely; gain only by daily gift (+100 / 20h) or converting diamonds
+    function walletOk() {
+      let oc = resource.data.get('coins', 100);
+      let nc = request.resource.data.get('coins', 100);
+      let od = resource.data.get('diamonds', 0);
+      let nd = request.resource.data.get('diamonds', 0);
+      return nd >= 0 && nc >= 0 && nd <= od
+        && (!changed().hasAny(['dailyAt']) || request.resource.data.dailyAt == request.time)
+        && (nc <= oc || nc - oc == (od - nd) * 10
+          || (nc - oc == 100 && nd == od && request.resource.data.dailyAt == request.time
+            && (!('dailyAt' in resource.data) || request.time > resource.data.dailyAt + duration.value(20, 'h'))));
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create: if signedIn() && me() == uid && request.resource.data.role == 'user'
+        && request.resource.data.banned == false && !('sid' in request.resource.data)
+        && !request.resource.data.keys().hasAny(['diamonds', 'charged', 'coins', 'dailyAt']);
+      allow update: if isOwner() || (signedIn() && me() == uid
+        && !changed().hasAny(['role', 'banned', 'charged'])
+        && walletOk()
+        && (!changed().hasAny(['sid']) || (!('sid' in resource.data)
+          && get(/databases/$(database)/documents/ids/$('u_' + string(request.resource.data.sid))).data.uid == uid)));
+      allow delete: if isOwner() || (signedIn() && me() == uid);
+    }
+
+    match /ids/{id} {
+      allow read: if signedIn();
+      allow create: if active() && request.resource.data.uid == me() && id.matches('(u|rm|gs)_[0-9]+');
+    }
+
+    match /chats/{chatId} {
+      allow read: if signedIn() && (resource.data.type == 'party' || me() in resource.data.members);
+      allow create: if active() && request.resource.data.createdBy == me()
+        && me() in request.resource.data.members
+        && request.resource.data.type in ['party', 'group', 'private'];
+      // a normal member may only leave their own seat, or take an empty unlocked one
+      function seatOk(n) {
+        let a = resource.data.get('seats', {}).get(n, '');
+        let b = request.resource.data.get('seats', {}).get(n, '');
+        return a == b || (a == me() && b == '') || (a == '' && b == me() && !(n in resource.data.get('slocks', [])));
+      }
+      function seatsOk() {
+        return seatOk('0') && seatOk('1') && seatOk('2') && seatOk('3')
+          && seatOk('4') && seatOk('5') && seatOk('6') && seatOk('7');
+      }
+      allow update: if isOwner() || (active() && (
+        resource.data.createdBy == me()
+        || (resource.data.type != 'party' && me() in resource.data.members
+            && !changed().hasAny(['type', 'createdBy', 'members', 'rid', 'admins', 'onlyAdmins', 'cover', 'bgImg']))
+        || (resource.data.type == 'party' && !(me() in resource.data.get('kicked', []))
+            && !changed().hasAny(['type', 'createdBy', 'name', 'cover', 'bg', 'pass', 'locked', 'rid', 'cat', 'room', 'tag'])
+            // locked room: outsiders need a key that matches the password
+            && (me() in resource.data.members || !resource.data.get('locked', false)
+              || (exists(/databases/$(database)/documents/chats/$(chatId)/keys/$(me()))
+                && get(/databases/$(database)/documents/chats/$(chatId)/keys/$(me())).data.hash
+                  == get(/databases/$(database)/documents/chats/$(chatId)/lock/main).data.hash))
+            && (
+              // moderator
+              (me() in resource.data.get('admins', [])
+                && request.resource.data.get('admins', []).hasOnly(resource.data.get('admins', [])))
+              // member using seats, mic, XO
+              || (me() in resource.data.members && !changed().hasAny(['admins', 'kicked', 'members', 'slocks']) && seatsOk())
+              // join or leave (yourself only)
+              || (!changed().hasAny(['admins', 'kicked', 'slocks']) && seatsOk()
+                && request.resource.data.members.toSet().difference(resource.data.members.toSet()).hasOnly([me()])
+                && resource.data.members.toSet().difference(request.resource.data.members.toSet()).hasOnly([me()]))
+            ))
+      ));
+      allow delete: if isOwner() || (active() && resource.data.createdBy == me());
+
+      match /lock/{doc} {
+        allow read, write: if isOwner() || (active() && chat(chatId).createdBy == me());
+      }
+      match /keys/{uid} {
+        allow read: if signedIn() && me() == uid;
+        allow create, update: if active() && me() == uid && request.resource.data.hash
+          == get(/databases/$(database)/documents/chats/$(chatId)/lock/main).data.hash;
+      }
+      match /messages/{msg} {
+        allow read: if member(chatId) || isOwner();
+        allow create: if member(chatId) && request.resource.data.uid == me()
+          && (chat(chatId).type != 'group' || !chat(chatId).get('onlyAdmins', false) || isOwner()
+            || chat(chatId).createdBy == me() || me() in chat(chatId).get('admins', []))
+          && (chat(chatId).type != 'private' || !(me() in get(/databases/$(database)/documents/users/$(
+            chat(chatId).members[0] == me() ? chat(chatId).members[1] : chat(chatId).members[0]
+          )).data.get('nomsg', []))
+            && !(me() in get(/databases/$(database)/documents/users/$(
+            chat(chatId).members[0] == me() ? chat(chatId).members[1] : chat(chatId).members[0]
+          )).data.get('blocked', [])));
+        allow delete: if isOwner() || (active() && (resource.data.uid == me() || chat(chatId).createdBy == me()))
+          || (member(chatId) && chat(chatId).type == 'private');
+      }
+      match /signals/{sig} {
+        allow read: if signedIn() && resource.data.to == me();
+        allow create, update: if member(chatId) && request.resource.data.from == me();
+      }
+    }
+
+    match /reports/{id} {
+      allow create: if active() && request.resource.data.by == me();
+      allow read, update, delete: if isOwner();
+    }
+    match /posts/{id} {
+      allow read: if signedIn();
+      allow create: if active() && request.resource.data.uid == me();
+      allow delete: if isOwner() || (signedIn() && resource.data.uid == me());
+    }
+    // a gift is saved only if its price is taken from the sender in the same commit
+    function paid(gid) {
+      let g = request.resource.data;
+      let before = get(/databases/$(database)/documents/users/$(me())).data;
+      let after = getAfter(/databases/$(database)/documents/users/$(me())).data;
+      let coin = {'🌹': 5, '🍫': 10, '❤️': 15, '🎂': 20, '💍': 40, '👑': 50, '🚗': 100, '🏰': 200};
+      let dia = {'🦁': 50, '🚀': 100, '🐉': 500};
+      return after.lastGift == gid
+        && ((g.cur == 'coins' && coin[g.e] == g.price && before.get('coins', 100) - after.get('coins', 100) == g.price)
+          || (g.cur == 'diamonds' && dia[g.e] == g.price && before.get('diamonds', 0) - after.get('diamonds', 0) == g.price
+            && before.get('charged', 0) >= {'🦁': 0, '🚀': 500, '🐉': 4500}[g.e]));
+    }
+
+    match /gifts/{id} {
+      allow read: if signedIn() && (resource.data.to == me() || resource.data.from == me());
+      allow create: if active() && request.resource.data.from == me() && paid(id);
+    }
+    match /topups/{id} {
+      allow read: if isOwner() || (signedIn() && resource.data.uid == me());
+      allow create: if active() && request.resource.data.uid == me() && request.resource.data.status == 'open'
+        && ((request.resource.data.diamonds == 100 && request.resource.data.egp == 10)
+          || (request.resource.data.diamonds == 500 && request.resource.data.egp == 50)
+          || (request.resource.data.diamonds == 1000 && request.resource.data.egp == 95)
+          || (request.resource.data.diamonds == 5000 && request.resource.data.egp == 450));
+      allow update, delete: if isOwner();
+    }
+    match /games/{id} {
+      allow read: if signedIn();
+      allow create: if active() && (id.matches('q_.*') || request.resource.data.p == [me()]);
+      // only players can change a match; a newcomer may only add themself while there is room
+      allow update: if active() && (id.matches('q_.*') || me() in resource.data.p
+        || (me() in request.resource.data.p && request.resource.data.p.hasAll(resource.data.p)
+          && request.resource.data.p.size() == resource.data.p.size() + 1
+          && request.resource.data.p.size() <= resource.data.get('max', 4)));
+    }
+    match /nearby/{uid} {
+      allow read: if signedIn() && (me() == uid
+        || exists(/databases/$(database)/documents/nearby/$(me())));
+      allow write: if signedIn() && me() == uid;
+    }
+    match /config/{doc} {
+      allow read: if signedIn();
+      allow write: if isOwner();
+    }
+  }
+}

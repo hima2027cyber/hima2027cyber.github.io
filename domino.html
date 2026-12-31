@@ -84,6 +84,7 @@ function layout(el){const c=S.chain;if(!c.length)return;const m=S.mid||0,ratio=e
   Object.assign(e.style,{left:el.clientWidth/2+q.x*u+'px',top:el.clientHeight/2+q.y*u+'px',width:q.w*u+'px',height:q.h*u+'px'})})}
 function hear(i,t){says[i]=t;beep(700);try{const m=new SpeechSynthesisUtterance(t);m.lang='ar';speechSynthesis.speak(m)}catch(e){}render();setTimeout(()=>{if(says[i]===t){delete says[i];render()}},4000)}
 async function send(t){if(!t)return;hear(me,t);if(room)try{await db.doc('chat/'+room).set({i:me,t,n:Date.now()})}catch(e){}}
+{const b=btn('تفاعل ▲',()=>chat.classList.toggle('open'));b.id='rx';chat.append(b)}
 ['يلا بسرعة ⏱️','لعبة حلوة 👏','هاهاها 😂','حظ وحش 😅','صباح الفل 🌹'].forEach(t=>chat.append(btn(t,()=>send(t))));
 {const i=document.createElement('input');i.placeholder='اكتب رسالة';i.maxLength=40;chat.append(i,btn('ابعت',()=>{send(i.value.trim());i.value=''}))}
 const sum=h=>h.reduce((a,t)=>a+t[0]+t[1],0);
@@ -146,6 +147,7 @@ function act(f){f(S);beep(220);sel=null;save()}
 function render(){if(!S)return;clearTimeout(timer);app.innerHTML='';chat.hidden=false;
  const add=(tag,html,cls)=>{const e=document.createElement(tag);e.innerHTML=html;if(cls)e.id=cls;app.append(e);return e};
  app.append(btn('القايمة',leave));
+ add('div','🁫 المقلوب: <b>'+(S.bone?S.bone.length:0)+'</b>','bone');
  if(room)add('div','كود الأوضة: <b>'+room+'</b>');
  if(note)add('p',note);
  if(!S.on&&S.rnd){lobby(add);return}
@@ -154,6 +156,7 @@ function render(){if(!S)return;clearTimeout(timer);app.innerHTML='';chat.hidden=
  const bar=add('div','','bar'),arena=add('div','','arena'),spots=S.n===2?['bot','top']:['bot','right','top','left'];
  spots.forEach((pos,k)=>{const i=(me+k)%S.n,d=document.createElement('div');d.className='seat'+(pos==='left'||pos==='right'?' side':'')+(i===S.turn&&!S.done?' now':'');d.style.gridArea=pos;
   d.innerHTML='<div class="av">'+(S.seats[i]==='bot'?'🤖':['😎','🧔','👩','🧢'][i])+'</div><span></span>'+(i===me?'':'<div class="back">'+'<b></b>'.repeat(Math.min(S.hands[i].length,10))+'</div>');
+  const ph=i===me?parent.shMe?.photo:parent.shById?.[S.seats[i]]?.photo;if(ph){const im=new Image();im.src=ph;d.querySelector('.av').replaceChildren(im)}
   d.querySelector('span').textContent=name(i)+' · '+S.scores[i];
   if(says[i]){const q=document.createElement('div');q.className='say';q.textContent=says[i];d.prepend(q)}arena.append(d)});
  const table=document.createElement('div');table.id='table';arena.append(table);layout(table);
@@ -178,6 +181,6 @@ function render(){if(!S)return;clearTimeout(timer);app.innerHTML='';chat.hidden=
 .logo{display:flex;justify-content:center;gap:8px}.logo span{width:34px;height:64px;border-radius:9px;background:linear-gradient(#fff,#e9ddbd);position:relative;transform:rotate(-12deg);box-shadow:0 6px 14px #0007}.logo span+span{transform:rotate(12deg)}.logo span:after{content:"";position:absolute;left:5px;right:5px;top:50%;height:2px;background:#4c0d8f;box-shadow:0 -16px 0 1px #4c0d8f,0 16px 0 1px #8e1f9e}
 #m{display:flex;flex-direction:column;gap:10px;width:min(92vw,22rem);margin:0 auto}#m .mode{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:22px;border:2px solid transparent;direction:rtl;text-align:right;background:linear-gradient(#4a1d80,#2d0f57) padding-box,linear-gradient(135deg,#ffe08a,#c04fd6,#ffe08a) border-box}#m header{display:flex;align-items:center;gap:12px;padding:0!important;margin:0}#m i{width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,#4c0d8f,#a3208f,#d29a3a);display:flex;align-items:center;justify-content:center;flex:none}#m svg{width:24px;height:24px}#m header span{display:flex;flex-direction:column}#m small{opacity:.75}
 #m .row{display:flex;gap:8px}#m .row>*{flex:1;min-width:0;margin:0!important;height:42px;padding:0 8px!important}#m input{border-radius:999px;border:0;text-align:center}
-.lobby,#lobby{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;direction:rtl}.slot{display:flex;flex-direction:column;align-items:center;gap:4px;width:74px}.slot i{font-style:normal;width:62px;height:62px;border-radius:50%;border:2px dashed #ffffff66;display:flex;align-items:center;justify-content:center;font-size:28px;animation:wait 1.4s infinite alternate}.slot.full i{border:2px solid #ffe08a;background:#ffffff1c;animation:none}@keyframes wait{to{opacity:.4}}</style>
+.lobby,#lobby{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;direction:rtl}.slot{display:flex;flex-direction:column;align-items:center;gap:4px;width:74px}.slot i{font-style:normal;width:62px;height:62px;border-radius:50%;border:2px dashed #ffffff66;display:flex;align-items:center;justify-content:center;font-size:28px;animation:wait 1.4s infinite alternate}.slot.full i{border:2px solid #ffe08a;background:#ffffff1c;animation:none}@keyframes wait{to{opacity:.4}}#table{width:min(100%,36vh)!important;justify-self:center;margin-inline:auto!important}#hand{gap:4px!important}#hand .t{--s:28px!important}#bone{text-align:center;font-size:13px}.av img{width:100%;height:100%;border-radius:50%;object-fit:cover}#table{width:min(100%,calc((100dvh - 330px)*.75))!important;min-width:200px}#chat:not(.open)>:not(#rx){display:none!important}#chat .lobby,#app button{min-height:0}#app{padding-block:4px}#arena{grid-template-columns:52px minmax(0,1fr) 52px!important}#table{width:min(100%,calc((100dvh - 450px)*.75))!important;min-width:180px}</style>
 </body>
 </html>
