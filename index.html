@@ -226,7 +226,8 @@ service cloud.firestore {
             && !(me() in get(/databases/$(database)/documents/users/$(
             chat(chatId).members[0] == me() ? chat(chatId).members[1] : chat(chatId).members[0]
           )).data.get('blocked', [])));
-        allow delete: if isOwner() || (active() && (resource.data.uid == me() || chat(chatId).createdBy == me()));
+        allow delete: if isOwner() || (active() && (resource.data.uid == me() || chat(chatId).createdBy == me()))
+          || (member(chatId) && chat(chatId).type == 'private');
       }
       match /signals/{sig} {
         allow read: if signedIn() && resource.data.to == me();
@@ -408,7 +409,8 @@ const IdChip=({id})=>id?R("button",{type:"button",className:"sh-id",onClick:e=>{
 
 /* ===== الهدايا ===== */
 const vipNeed=l=>20*l*l,vipOf=u=>Math.min(60,Math.floor(Math.sqrt((u?.charged??0)/20))),tierOf=l=>"t"+Math.ceil(l/5);
-const Vip=({u})=>{const l=vipOf(u);return l?R("span",{className:"sh-vip "+tierOf(l)},(l>45?"👑 ":l>30?"💎 ":l>15?"★ ":"")+"VIP "+l):null};
+const Vip=({u})=>R(Frag,null,u&&R("span",{className:"sh-lv"},"Lv "+lvOf(u)+(u.tg?.until>Date.now()?" "+u.tg.e:"")),R(VipOnly,{u}));
+const VipOnly=({u})=>{const l=vipOf(u);return l?R("span",{className:"sh-vip "+tierOf(l)},(l>45?"👑 ":l>30?"💎 ":l>15?"★ ":"")+"VIP "+l):null};
 function VipCard({ctx,u}){const l=vipOf(u),c=u.charged??0,mine=u.id===ctx.me.id;
   return R("div",{className:"sh-vipcard "+tierOf(l||1)},R("b",null,l?"VIP "+l:"لسه مش VIP"),R("div",{className:"sh-bar"},R("i",{style:{width:(l>=60?100:100*(c-vipNeed(l))/(vipNeed(l+1)-vipNeed(l)))+"%"}})),
     mine&&R(Frag,null,R("span",null,l>=60?"وصلت لأعلى مستوى 🎉":"اشحن "+(vipNeed(l+1)-c)+" 💎 وتوصل VIP "+(l+1)),R("span",null,"💎 ",u.diamonds??0,"   🪙 ",coinsOf(u)),R(Btn,{kind:"gold",onClick:()=>ctx.goto("charge")},"💎 اشحن ماسات"),R(Btn,{onClick:()=>ctx.goto("vip")},"👑 المستويات والمميزات")))}
@@ -491,7 +493,7 @@ function Bubbles({ctx,msgs,msgsRef,room}){
     R("div",{ref:end}))}
 function Composer({ctx,chat,msgsRef,extra}){
   const [text,setText]=useS("");
-  const push=async(data)=>{await fu(msgsRef,{uid:ctx.me.id,at:Jd(),...data});if(chat.type!=="party")await je(cref(chat.id),{lastAt:Date.now(),lastBy:ctx.me.id})};
+  const push=async(data)=>{await fu(msgsRef,{uid:ctx.me.id,at:Jd(),...data});if(Date.now()-(window.shT??0)>20000){window.shT=Date.now();window.shXP(2,"msgs")}if(chat.type!=="party")await je(cref(chat.id),{lastAt:Date.now(),lastBy:ctx.me.id})};
   return R("form",{className:"sh-composer",onSubmit:e=>{e.preventDefault();const t=text.trim();if(!t)return;setText("");push({text:t}).catch(err=>{setText(t);ge(err)})}},
     R("label",{className:"sh-ico","aria-label":"صورة"},"📷",R("input",{type:"file",accept:"image/*",hidden:true,onChange:async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;try{const img=await uE(f,800);if(img.length>9e5)return alert("الصورة كبيرة قوي");await push({text:"",img})}catch(err){ge(err)}}})),
     R("input",{className:"sh-input",maxLength:2000,placeholder:"اكتب رسالة...",value:text,onChange:e=>setText(e.target.value)}),
@@ -587,7 +589,7 @@ function CallPanel({ctx,chat,onEnd}){
     R("p",null,call.connected?"🟢 متصل":others.length?"بيتوصل...":"بيرن...",call.failed?" (بيعيد المحاولة)":""),
     R("div",{className:"sh-row center"},R(Btn,{onClick:()=>call.setMuted(!call.muted)},call.muted?"🔇 المايك مقفول":"🎙 المايك"),R(Btn,{kind:"danger",onClick:onEnd},"إنهاء")))}
 function ChatView({ctx,chat,title,autoCall,onBack}){
-  const [on,setOn]=useS(!!autoCall),[msgsRef,msgs]=useMessages(chat.id),other=chat.members.find(i=>i!==ctx.me.id);
+  const [on,setOn]=useS(!!autoCall),[msgsRef,all]=useMessages(chat.id),msgs=useBurn(ctx,chat,msgsRef,all),other=chat.members.find(i=>i!==ctx.me.id);
   useE(()=>{ls.set("seen_"+chat.id,Date.now())},[msgs.length]);
   useE(()=>{autoCall&&setOn(true)},[autoCall]);
   const start=async video=>{if(ctx.inRoom&&!confirm("هتخرج من الغرفة عشان تبدأ المكالمة؟"))return;ctx.inRoom&&ctx.closeRoom();
@@ -609,35 +611,76 @@ function Posts({ctx,uid}){
 function Me({ctx,onSettings}){
   const [text,setText]=useS(""),[img,setImg]=useS(""),[busy,setBusy]=useS(false),me=ctx.me;
   return R(Frag,null,
+    R(ShCover,{u:me}),
     R("div",{className:"sh-hero"},R(Av,{u:me,s:72}),R("div",{className:"grow min0"},R("h2",null,On()?"👑 ":"",me.name),R(IdChip,{id:me.sid}),R("div",{className:"sh-row stats"},R("span",null,R("b",null,ctx.people.filter(u=>u.following?.includes(me.id)).length)," متابع"),R("span",null,R("b",null,me.following?.length??0)," بتتابع"),R("span",null,R("b",null,coinsOf(me))," 🪙"))),R(Ico,{label:"تعديل بياناتي",onClick:onSettings},"✎")),
+    (me.bio||me.hobby||me.address||me.birth)&&R("div",{className:"sh-card"},me.bio&&R("p",null,me.bio),R("div",{className:"sh-col"},R(ShInfo,{u:me}))),
+    R(ShPeople,{ctx}),
+    R("div",{className:"sh-card"},R("b",null,"المستوى "+lvOf(me)+" • "+(me.xp??0)+" نقطة"),R("progress",{max:50*(lvOf(me)**2-(lvOf(me)-1)**2),value:(me.xp??0)-50*(lvOf(me)-1)**2,style:{width:"100%"}}),R(ShBadges,{u:me,all:true})),
     R(VipCard,{ctx,u:me}),
     R("form",{className:"sh-post",onSubmit:async e=>{e.preventDefault();if(!text.trim()&&!img)return;setBusy(true);try{await fu(mn(fe,"posts"),{uid:me.id,text:text.trim(),img,at:Date.now()});setText("");setImg("")}catch(err){ge(err)}setBusy(false)}},
       R("textarea",{className:"sh-input",rows:2,maxLength:1000,placeholder:"بتفكر في إيه؟",value:text,onChange:e=>setText(e.target.value)}),img&&R("img",{src:img,alt:""}),
       R("div",{className:"sh-row between"},R("label",{className:"sh-btn ghost sm"},"📷 صورة",R("input",{type:"file",accept:"image/*",hidden:true,onChange:e=>{const f=e.target.files[0];e.target.value="";f&&uE(f,800).then(setImg,ge)}})),R("button",{className:"sh-btn main",disabled:busy},"انشر"))),
     R(Posts,{ctx,uid:me.id}))}
+const ShInfo=({u})=>R(Frag,null,[["🎨",u.hobby],["📍",u.address],["🎂",u.birth]].filter(x=>x[1]).map(([i,v])=>R("small",{key:i},i+" "+v)));
+const ShCover=({u})=>u.cover?R("img",{src:u.cover,alt:"",style:{width:"100%",height:140,objectFit:"cover",borderRadius:18,flex:"none"}}):null;
+function ShPeople({ctx}){
+  const me=ctx.me,[t,setT]=useS(""),all=ctx.everyone.filter(u=>u.id!==me.id),fol=u=>u.following?.includes(me.id),mine=u=>me.following?.includes(u.id);
+  const tabs=[["a","متابعيني",all.filter(fol)],["b","بتابعهم",all.filter(mine)],["c","أصحابي",all.filter(u=>fol(u)&&mine(u))]],cur=tabs.find(x=>x[0]===t);
+  return R("div",{className:"sh-card"},R("small",null,"🔒 القوايم دي ظاهرة ليك إنت بس"),
+    R("div",{className:"sh-row"},tabs.map(([k,l,a])=>R(Btn,{key:k,kind:"grow sm "+(t===k?"main":""),onClick:()=>setT(t===k?"":k)},l+" "+a.length))),
+    cur&&!cur[2].length&&Empty("لسه مفيش حد"),
+    cur?.[2].map(u=>R("button",{key:u.id,type:"button",className:"sh-item",onClick:()=>ctx.profile(u.id)},R(Av,{u,s:36}),R("span",{className:"grow"},u.name))));
+}
+const lvOf=u=>Math.floor(Math.sqrt((u?.xp??0)/50))+1;
+window.shXP=(pts,k)=>{const m=window.shMe;if(!m)return;const day=new Date().toDateString(),had=m.day===day?m.dxp??0:0,add=Math.min(pts,300-had);if(add<=0)return;
+  const d={xp:(m.xp??0)+add,day,dxp:had+add,[k]:(m[k]??0)+1};
+  if(lvOf(d)>lvOf(m))d.tg={e:["🌹","🎈","🍭","💎","🚀"][lvOf(d)%5],until:Date.now()+864e5};
+  Object.assign(m,d);je(uref(m.id),d).catch(warn)};
+window.shPlay=()=>{const t=setInterval(()=>document.visibilityState==="visible"&&window.shXP(5,"play"),60000);return()=>clearInterval(t)};
+function useBurn(ctx,chat,ref,all){
+  const priv=chat.type==="private",key="burn_"+chat.id,old=m=>Date.now()-(m.at?.toMillis?.()??Date.now())>864e5,kill=id=>du(Ee(ref,id)).catch(warn);
+  useE(()=>{if(!priv)return;ls.get(key,[]).forEach(kill);return()=>{ls.get(key,[]).forEach(kill)}},[chat.id]);
+  useE(()=>{if(!priv)return;all.filter(old).forEach(m=>kill(m.id));ls.set(key,[...new Set([...ls.get(key,[]),...all.filter(m=>m.uid!==ctx.me.id).map(m=>m.id)])].slice(-200))},[all.length]);
+  return priv?all.filter(m=>!old(m)):all;
+}
+const BADGES=[["msgs",20,"صاحب الكلام","#ff6fa8","#8b2fc9","M14 17h20v12H23l-6 5v-5h-3z"],["msgs",200,"نجم القعدة","#ffd45a","#e8590c","M24 13l3 7 8 1-6 5 2 8-7-4-7 4 2-8-6-5 8-1z"],["play",30,"لعيّب","#4dd4ac","#1864ab","M15 15h18v18H15z M19 19h3v3h-3z M26 26h3v3h-3z"],["play",300,"ملك اللعبة","#ffd45a","#7048e8","M13 31l-1-15 7 6 5-10 5 10 7-6-1 15z"],["lv",5,"صاعد","#74c0fc","#3b0a66","M24 12l11 13h-6v10H19V25h-6z"],["lv",15,"أسطورة","#fff3b0","#a61e4d","M24 11l10 10-10 16-10-16z"]];
+function ShBadges({u,all}){
+  const list=BADGES.map(b=>[...b,(b[0]==="lv"?lvOf(u):u[b[0]]??0)>=b[1]]).filter(b=>all||b[6]);
+  if(!list.length)return null;
+  return R("div",{className:"sh-badges"},list.map(([k,n,name,c1,c2,d,on])=>R("figure",{key:name,className:on?"":"off"},
+    R("svg",{viewBox:"0 0 48 48",width:54,height:54},R("path",{d:"M24 2l19 10v24L24 46 5 36V12z",fill:c2,stroke:c1,strokeWidth:3}),R("path",{d,fill:c1,fillRule:"evenodd"})),
+    R("figcaption",null,name,!on&&R("small",null,(k==="msgs"?n+" رسالة":k==="play"?n+" دقيقة لعب":"مستوى "+n))))));
+}
 function Profile({ctx,uid,onClose,danger}){
   const u=ctx.byId[uid],me=ctx.me,[warnOpen,setWarn]=useS(!!danger);
   if(!u)return null;const following=me.following?.includes(uid);
   return R(Sheet,{title:"الملف الشخصي",onClose,full:true},
     uid!==me.id&&R("button",{type:"button",className:"sh-danger","aria-label":"إبلاغ أو حظر","aria-expanded":warnOpen,onClick:()=>setWarn(!warnOpen)},"!"),
     warnOpen&&R(Danger,{ctx,u}),
-    R("div",{className:"sh-prof"},R("div",{className:"sh-ring "+(vipOf(u)?tierOf(vipOf(u)):"")},R(Av,{u,s:96})),R("h2",null,u.role==="owner"?"👑 ":"",u.name,R(Vip,{u})),R(IdChip,{id:u.sid}),u.bio&&R("p",null,u.bio),(u.country||u.gender)&&R("small",null,[u.country,u.gender].filter(Boolean).join(" - ")),R("div",{className:"sh-row"},R("span",null,R("b",null,ctx.people.concat(ctx.me).filter(x=>x.following?.includes(uid)).length)," متابع"),R("span",null,R("b",null,u.following?.length??0)," بيتابع"))),
+    R("div",{className:"sh-prof"},R(ShCover,{u}),R("div",{className:"sh-ring "+(vipOf(u)?tierOf(vipOf(u)):"")},R(Av,{u,s:96})),R("h2",null,u.role==="owner"?"👑 ":"",u.name,R(Vip,{u})),R(IdChip,{id:u.sid}),u.bio&&R("p",null,u.bio),R(ShInfo,{u}),(u.country||u.gender)&&R("small",null,[u.country,u.gender].filter(Boolean).join(" - ")),R("div",{className:"sh-row"},R("span",null,R("b",null,ctx.people.concat(ctx.me).filter(x=>x.following?.includes(uid)).length)," متابع"),R("span",null,R("b",null,u.following?.length??0)," بيتابع"))),
+    R(ShBadges,{u}),
     R(VipCard,{ctx,u}),
     uid!==me.id&&R("div",{className:"sh-row"},R(Btn,{kind:"main grow",onClick:()=>toggle(ctx,"following",uid)},following?"إلغاء المتابعة":"+ متابعة"),R(Btn,{kind:"grow",onClick:()=>ctx.dm(uid)},"💬 رسالة"),R(Btn,{kind:"gold grow",onClick:()=>ctx.giftTo(uid)},"🎁 هدية")),
     R(Posts,{ctx,uid}))}
 const hashPin=async v=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode("shilla:"+v)))).map(x=>x.toString(16).padStart(2,"0")).join("");
 const toggle=(ctx,key,id)=>je(uref(ctx.me.id),{[key]:ctx.me[key]?.includes(id)?Xr(id):Ha(id)}).catch(ge);
 function EditMe({ctx,onClose}){
-  const me=ctx.me,a=Qe.currentUser,[f,setF]=useS({name:me.name,bio:me.bio??"",country:me.country??"",gender:me.gender??""}),set=k=>e=>setF({...f,[k]:e.target.value});
+  const me=ctx.me,a=Qe.currentUser,[f,setF]=useS({name:me.name,bio:me.bio??"",country:me.country??"",gender:me.gender??"",hobby:me.hobby??"",address:me.address??"",birth:me.birth??""}),set=k=>e=>setF({...f,[k]:e.target.value});
   const photo=async e=>{const p=e.target.files[0];e.target.value="";if(!p)return;try{await je(uref(me.id),{photo:await uE(p,240)})}catch(err){ge(err)}};
   const field=(label,el)=>R("label",{className:"sh-field"},R("span",null,label),el);
+  const cover=async e=>{const p=e.target.files[0];e.target.value="";if(!p)return;try{await je(uref(me.id),{cover:await uE(p,600)})}catch(err){ge(err)}};
   return R(Sheet,{title:"✎ تعديل بياناتي",onClose,full:true},
     R("label",{className:"sh-photo"},R("div",{className:"sh-ring"},R(Av,{u:me,s:96})),R("b",null,"تغيير الصورة"),R("input",{type:"file",accept:"image/*",hidden:true,onChange:photo})),
     R("div",{className:"sh-row center"},R(IdChip,{id:me.sid})),
+    R(ShCover,{u:me}),
+    R("div",{className:"sh-row center"},R("label",{className:"sh-btn ghost sm"},"🖼️ صورة الخلفية",R("input",{type:"file",accept:"image/*",hidden:true,onChange:cover})),me.cover&&R(Btn,{kind:"sm",onClick:()=>je(uref(me.id),{cover:""}).catch(ge)},"شيل الخلفية")),
     R("form",{className:"sh-col",onSubmit:e=>{e.preventDefault();je(uref(me.id),{...f,name:f.name.trim().slice(0,30)||me.name,bio:f.bio.trim(),country:f.country.trim()}).then(()=>{alert("اتحفظ");onClose()},ge)}},
       field("الاسم",R("input",{className:"sh-input",maxLength:30,value:f.name,onChange:set("name")})),
       field("نبذة عني",R("textarea",{className:"sh-input",rows:2,maxLength:150,value:f.bio,onChange:set("bio")})),
       field("البلد",R("input",{className:"sh-input",maxLength:30,value:f.country,onChange:set("country")})),
+      field("الهواية",R("input",{className:"sh-input",maxLength:60,value:f.hobby,onChange:set("hobby")})),
+      field("العنوان (المدينة كفاية)",R("input",{className:"sh-input",maxLength:60,value:f.address,onChange:set("address")})),
+      field("تاريخ الميلاد",R("input",{className:"sh-input",type:"date",value:f.birth,onChange:set("birth")})),
       field("النوع",R("select",{className:"sh-input",value:f.gender,onChange:set("gender")},[["","مش محدد"],["ولد","ولد"],["بنت","بنت"]].map(([v,l])=>R("option",{key:v,value:v},l)))),
       R("button",{className:"sh-btn main wide"},"حفظ التغييرات")),
     R("div",{className:"sh-card"},R("b",null,"بيانات تسجيل الدخول"),R("p",null,a?.email??a?.phoneNumber??"حساب تجريبي"),R("small",null,"طريقة الدخول: ",({"password":"إيميل وكلمة سر","google.com":"جوجل","phone":"رقم الموبايل"})[a?.providerData?.[0]?.providerId]??"تجريبي")))}
@@ -782,14 +825,14 @@ function InvitePick({ctx,inv,onClose}){const [sent,setSent]=useS([]);
   const send=async u=>{const id=[ctx.me.id,u.id].sort().join("_");try{if(!ctx.chats.some(c=>c.id===id))await Qd(cref(id),{type:"private",name:"",members:[ctx.me.id,u.id],createdBy:ctx.me.id,room:crypto.randomUUID()});
     await fu(mn(fe,"chats",id,"messages"),{uid:ctx.me.id,at:Jd(),text:"تعالى العب معايا "+({xo:"XO ❌⭕",domino:"دومينو 🁫"}[inv.k]??"لودو 🎲"),game:inv});await je(cref(id),{lastAt:Date.now(),lastBy:ctx.me.id});setSent(x=>[...x,u.id])}catch(e){ge(e)}};
   return R(Sheet,{title:"💌 ادعي صاحبك",onClose,full:true},R("div",{className:"sh-sheetbody"},!ctx.people.length&&Empty("مفيش حد تدعيه لسه"),ctx.people.slice(0,60).map(u=>R("div",{key:u.id,className:"sh-item"},R(Av,{u,s:38}),R("span",{className:"grow"},u.name),R(Btn,{kind:"main sm",disabled:sent.includes(u.id),onClick:()=>send(u)},sent.includes(u.id)?"اتبعتت ✓":"دعوة")))))}
-function LudoFrame({ctx,code,onClose,page}){window.ShillaExit=onClose;
+function LudoFrame({ctx,code,onClose,page}){useE(()=>window.shPlay(),[]);window.ShillaExit=onClose;
   const src=useR(null);
   if(!src.current){window.ShillaBridge={db:{doc(path){const [c,id]=path.split("/"),ref=Ee(fe,c,id),wrap=s=>({exists:s.exists(),data:()=>s.data()});return{id,set:async d=>{if(id.startsWith("q_"))return Qd(ref,d);try{await je(ref,{...d,p:Ha(ctx.me.id)})}catch(e){await Qd(ref,{...d,p:[ctx.me.id],max:4})}},onSnapshot:(ok,fail)=>Kd(ref,s=>ok(wrap(s)),fail),get:()=>new Promise((res,rej)=>{let done=false,off;off=Kd(ref,s=>{if(done)return;done=true;res(wrap(s));setTimeout(()=>off?.())},rej)})}}},
       newCode:async()=>{try{return await nextId("gs")}catch(e){warn(e);return "GS"+Math.floor(1e6+Math.random()*9e6)}},name:ctx.me.name,uid:ctx.me.id,invite:c=>ctx.invite(page?"domino":"ludo",c),code:code??""};
     src.current=page||"ludo.html"}
   return R("div",{className:"sh-ludo"},R("button",{type:"button",className:"sh-ludoclose",onClick:onClose},"✕ رجوع للتطبيق"),R("iframe",{title:"لودو",src:src.current,allow:"clipboard-write; autoplay"}))}
 const MINI={bricks:["🧱","كسر الطوب"],domino:["🁫","دومينو القعدة"],stack:["🏗️","رصّة زمان"]};
-function MiniGame({id,onClose}){window.ShillaExit=onClose;return R("div",{className:"sh-mini"},R("button",{type:"button",onClick:onClose},"✕ رجوع للتطبيق"),R("iframe",{src:id+".html",title:MINI[id][1]}))}
+function MiniGame({id,onClose}){useE(()=>window.shPlay(),[]);window.ShillaExit=onClose;return R("div",{className:"sh-mini"},R("button",{type:"button",onClick:onClose},"✕ رجوع للتطبيق"),R("iframe",{src:id+".html",title:MINI[id][1]}))}
 function Games({ctx}){const card=(cls,i,t,d,fn)=>R("button",{type:"button",className:"sh-gamecard "+cls,onClick:fn},R("b",null,i),R("div",null,R("strong",null,t),R("small",null,d)));
   return R(Frag,null,R("h1",null,"🎮 الألعاب"),card("ludo","🎲","شلة لودو","الكمبيوتر أو دعوة أو عشوائي",()=>ctx.ludo()),card("xo","❌⭕","شلة XO","الكمبيوتر أو دعوة أو عشوائي",()=>ctx.xo()),Object.entries(MINI).map(([k,[i,t]])=>R(Frag,{key:k},card(k,i,t,k==="domino"?"الكمبيوتر أو أونلاين بكود":"العب دلوقتي",()=>ctx.mini(k)))))}
 
@@ -822,7 +865,7 @@ function Shell({me}){
     dm:async uid=>{const id=[me.id,uid].sort().join("_");try{if(!mineChats.some(c=>c.id===id))await Qd(cref(id),{type:"private",name:"",members:[me.id,uid],createdBy:me.id,room:crypto.randomUUID()});setProf(null);setSheet(null);mini||!room||setMini(true);setChat(id)}catch(e){ge(e)}},
     goto:k=>{setChat(null);roomId&&setMini(true);if(["home","games","msg","me"].includes(k))setTab(k);else setSheet({k})}};
   useE(()=>{const want=sessionStorage.getItem("invite");if(!want||!rooms.length)return;const t=setTimeout(()=>{sessionStorage.removeItem("invite");const r=rooms.find(x=>x.rid===want);r?ctx.join(r):alert("الغرفة دي اتقفلت أو مش موجودة")},1500);return()=>clearTimeout(t)},[rooms.length]);
-  useE(()=>{On()&&me.role!=="owner"&&je(uref(me.id),{role:"owner"}).catch(warn)},[]);
+  window.shMe=me;useE(()=>{On()&&me.role!=="owner"&&je(uref(me.id),{role:"owner"}).catch(warn)},[]);
   useE(()=>{if(me.sid)return;nextId("u").then(n=>je(uref(me.id),{sid:Number(n)})).catch(warn)},[me.sid]);
   const needRid=useR(new Set);
   useE(()=>{rooms.filter(r=>r.pass&&(r.createdBy===me.id||On())).forEach(r=>setLock(r.id,r.pass).catch(warn))},[rooms.length]);
@@ -920,6 +963,7 @@ function App(){
 })();
 </script><script>if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))</script>
 <style>
+.sh-lv{font-size:.65rem;background:#4c0d8f;color:#ffe9a3;border-radius:8px;padding:1px 6px;margin-inline:4px}.sh-badges{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.sh-badges figure{margin:0;width:80px;text-align:center;font-size:.7rem;display:flex;flex-direction:column;align-items:center}.sh-badges .off{opacity:.35;filter:grayscale(1)}
 #shO{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;overflow:hidden;background:radial-gradient(circle,#8b2fc9,#3b0a66 55%,#14022b);animation:shOp .7s ease-out both,shOut .4s 2.6s forwards}
 #shO .r{position:relative;width:150px;height:150px;border-radius:50%;padding:7px;background:conic-gradient(#8a6a14,#fff3b0,#d4a017,#fff3b0,#8a6a14);box-shadow:0 0 45px #ffd45a;animation:shPop .8s .2s cubic-bezier(.2,1.6,.4,1) both}
 #shO .r>*{width:100%;height:100%;border-radius:50%;object-fit:cover;background:#2a0750;display:flex;align-items:center;justify-content:center;color:#ffe9a3;font-size:60px}
