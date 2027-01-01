@@ -1,0 +1,8 @@
+name = "shilla-notify"
+main = "src/index.js"
+compatibility_date = "2024-01-01"
+
+# الأسرار (مش بتتكتب هنا، بتتحط بالأمر ده في التيرمينال):
+#   npx wrangler secret put FIREBASE_SA_JSON
+#   npx wrangler secret put FIREBASE_PROJECT_ID
+#   npx wrangler secret put APP_SECRET
