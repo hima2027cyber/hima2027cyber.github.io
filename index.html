@@ -505,8 +505,8 @@ msgs.filter(m=>!ctx.me.blocked?.includes(m.uid)&&!ctx.me.nomsg?.includes(m.uid))
           m.img?.startsWith("data:image/")&&R("img",{src:m.img,alt:"صورة"}),m.text&&R("p",null,m.text),m.game&&!mine&&R(Btn,{kind:"gold sm",onClick:()=>m.game.k==="xo"?ctx.xo(m.game.code):m.game.k==="domino"?ctx.domino(m.game.code):ctx.ludo(m.game.code)},"▶ العب دلوقتي"),
           R("small",null,timeOf(m.at),(mine||On()||room?.createdBy===ctx.me.id)&&R("button",{type:"button",onClick:()=>confirm("تمسح الرسالة؟")&&du(Ee(msgsRef,m.id)).catch(ge)},"مسح"))))}),
     R("div",{ref:end}))}
-const NOTIFY_URL="https://shilla-notify.YOUR-SUBDOMAIN.workers.dev"; // رابط الـ Worker بعد النشر
-const NOTIFY_SECRET="CHANGE_ME_SAME_AS_WORKER_APP_SECRET"; // لازم يطابق APP_SECRET في wrangler
+const NOTIFY_URL="https://shilla-notify.ebrahiemnasser2002.workers.dev";
+const NOTIFY_SECRET="Hima2002@";
 function shNotify(tok,title,text){if(!tok||NOTIFY_URL.includes("YOUR-SUBDOMAIN"))return;fetch(NOTIFY_URL,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({secret:NOTIFY_SECRET,token:tok,title,text,url:"./"})}).catch(()=>{})}
 function Composer({ctx,chat,msgsRef,extra}){
   const [text,setText]=useS("");
