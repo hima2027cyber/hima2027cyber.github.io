@@ -157,9 +157,10 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create: if signedIn() && me() == uid && request.resource.data.role == 'user'
         && request.resource.data.banned == false && !('sid' in request.resource.data)
-        && !request.resource.data.keys().hasAny(['diamonds', 'charged', 'coins', 'dailyAt', 'agent']);
+        && !request.resource.data.keys().hasAny(['diamonds', 'charged', 'dailyAt', 'agent', 'vipAt'])
+        && request.resource.data.get('coins', 0) == 15 && request.resource.data.get('createdAt', null) == request.time;
       allow update: if isOwner() || (signedIn() && me() == uid
-        && !changed().hasAny(['role', 'banned', 'charged', 'agent'])
+        && !changed().hasAny(['role', 'banned', 'charged', 'agent', 'vipAt', 'createdAt'])
         && walletOk()
         && (!changed().hasAny(['sid']) || (!('sid' in resource.data)
           && get(/databases/$(database)/documents/ids/$('u_' + string(request.resource.data.sid))).data.uid == uid)));
@@ -253,12 +254,12 @@ service cloud.firestore {
       let g = request.resource.data;
       let before = get(/databases/$(database)/documents/users/$(me())).data;
       let after = getAfter(/databases/$(database)/documents/users/$(me())).data;
-      let coin = {'🌹': 5, '🍫': 10, '❤️': 15, '🎂': 20, '💍': 40, '👑': 50, '🚗': 100, '🏰': 200};
+      let coin = {'🌹': 5, '🍫': 10, '❤️': 15, '🎂': 20, '💍': 40, '👑': 50, '🚗': 100, '🏰': 200, '🦋': 30, '🪷': 60, '🏮': 80, '🎆': 150};
       let dia = {'🦁': 50, '🚀': 100, '🐉': 500};
       return after.lastGift == gid
         && ((g.cur == 'coins' && coin[g.e] == g.price && before.get('coins', 100) - after.get('coins', 100) == g.price)
           || (g.cur == 'diamonds' && dia[g.e] == g.price && before.get('diamonds', 0) - after.get('diamonds', 0) == g.price
-            && before.get('charged', 0) >= {'🦁': 0, '🚀': 500, '🐉': 4500}[g.e]));
+            && before.get('charged', 0) >= {'🦁': 0, '🚀': 5500, '🐉': 53000}[g.e]));
     }
 
     match /gifts/{id} {
@@ -287,6 +288,11 @@ service cloud.firestore {
       allow read: if signedIn() && (me() == uid
         || exists(/databases/$(database)/documents/nearby/$(me())));
       allow write: if signedIn() && me() == uid;
+    }
+    match /visits/{id} {
+      allow create, update: if signedIn() && request.resource.data.by == me() && id == request.resource.data.to + '_' + me();
+      allow read: if signedIn() && resource.data.to == me() && (isOwner()
+        || request.time.toMillis() - get(/databases/$(database)/documents/users/$(me())).data.get('vipAt', 0) < 2592000000);
     }
     match /config/contact {
       allow read: if true;
@@ -325,7 +331,7 @@ This typically indicates that your device does not have a healthy Internet conne
 const R=p.default.createElement,Frag=p.default.Fragment,useS=p.useState,useE=p.useEffect,useR=p.useRef;
 const uref=(id)=>Ee(fe,"users",id),cref=(id)=>Ee(fe,"chats",id),saveFcm=t=>{try{Qe.currentUser&&je(uref(Qe.currentUser.uid),{fcmToken:t,fcmAt:Date.now()}).catch(()=>{})}catch(e){}},warn=(e)=>console.error(e);
 const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-const GIFTS=[["🌹","وردة",5],["🍫","شوكولاتة",10],["🎂","تورتة",20],["💍","خاتم",40],["❤️","قلب",15],["👑","تاج",50],["🚗","عربية",100],["🏰","قصر",200]];
+const GIFTS=[["🌹","وردة",5],["🍫","شوكولاتة",10],["🎂","تورتة",20],["💍","خاتم",40],["❤️","قلب",15],["👑","تاج",50],["🚗","عربية",100],["🏰","قصر",200],["🦋","فراشة",30],["🪷","لوتس",60],["🏮","فانوس",80],["🎆","ألعاب نارية",150]];
 const DGIFTS=[["🦁","أسد",50,0],["🚀","صاروخ",100,5],["🐉","تنين",500,15]];
 const coinsOf=(u)=>u.coins??100;
 const timeOf=(at)=>{const d=at?.toDate?at.toDate():typeof at=="number"?new Date(at):null;return d?d.toLocaleTimeString("ar-EG",{hour:"numeric",minute:"2-digit"}):""};
@@ -417,7 +423,8 @@ function Drag({children,className}){
   return R("div",{ref:box,className:"sh-drag "+(className||"")},children)}
 
 /* ===== عناصر عامة ===== */
-const Av=({u,s=44})=>u?.photo?R("img",{src:u.photo,alt:"",className:"sh-av"+(u.agent?" agent":""),style:{width:s,height:s}}):R("span",{className:"sh-av",style:{width:s,height:s,fontSize:s*.45}},Array.from(u?.name||"؟")[0]);
+const isNew=u=>{const t=u?.createdAt?.toMillis?.();return t&&Date.now()-t<1728e5?" newbie":""};
+const Av=({u,s=44})=>u?.photo?R("img",{src:u.photo,alt:"",className:"sh-av"+(u.agent?" agent":"")+isNew(u),style:{width:s,height:s}}):R("span",{className:"sh-av"+isNew(u),style:{width:s,height:s,fontSize:s*.45}},Array.from(u?.name||"؟")[0]);
 const Btn=({children,kind="",...props})=>R("button",{type:"button",...props,className:"sh-btn "+kind},children);
 const Ico=({children,badge,label,...props})=>R("button",{type:"button","aria-label":label,title:label,...props,className:"sh-ico "+(props.className??"")},icon(children),badge?R("i",{className:"sh-badge"},badge===true?"":badge):null);
 const Sheet=({title,onClose,children,full})=>R("div",{className:"sh-veil",onClick:onClose},R("div",{className:"sh-sheet"+(full?" full":""),onClick:e=>e.stopPropagation()},R("div",{className:"sh-sheethead"},R("h2",null,title),R(Ico,{label:"قفل",onClick:onClose},"✕")),R("div",{className:"sh-sheetbody"},children)));
@@ -426,7 +433,7 @@ const Tabs=({items,value,onChange})=>R("div",{className:"sh-tabs"},items.map(([k
 const IdChip=({id})=>id?R("button",{type:"button",className:"sh-id",onClick:e=>{e.stopPropagation();navigator.clipboard?.writeText(String(id)).then(()=>alert("اتنسخ الأيدي "+id),()=>{})}},"ID: ",R("bdi",null,id)," ⧉"):null;
 
 /* ===== الهدايا ===== */
-const vipNeed=l=>20*l*l,vipOf=u=>Math.min(60,Math.floor(Math.sqrt((u?.charged??0)/20))),tierOf=l=>"t"+Math.ceil(l/5);
+const vipNeed=l=>{const m=l-3;return 10*(l<1?0:l<4?[50,100,200][l-1]:200+100*m+25*m*(m+1))},vipOf=u=>{let l=0;while(l<60&&(u?.charged??0)>=vipNeed(l+1))l++;return l},tierOf=l=>"t"+Math.ceil(l/5);
 const Vip=({u})=>R(Frag,null,u&&R("span",{className:"sh-lv"},"Lv "+lvOf(u)+(u.tg?.until>Date.now()?" "+u.tg.e:"")),R(VipOnly,{u}));
 const VipOnly=({u})=>{const l=vipOf(u);return l?R("span",{className:"sh-vip "+tierOf(l)},(l>45?"👑 ":l>30?"💎 ":l>15?"★ ":"")+"VIP "+l):null};
 function VipCard({ctx,u}){const l=vipOf(u),c=u.charged??0,mine=u.id===ctx.me.id;
@@ -453,7 +460,7 @@ function Charge({ctx,onClose}){
       R("label",{className:"sh-btn wide"},img?"✓ صورة التحويل اترفقت":"📷 صورة التحويل",R("input",{type:"file",accept:"image/*",hidden:true,onChange:e=>{const f=e.target.files[0];f&&uE(f,700).then(setImg,ge)}})),
       R("button",{className:"sh-btn main wide",disabled:busy},"ابعت طلب الشحن")),
     mine.slice(0,10).map(t=>R("div",{key:t.id,className:"sh-item"},R("span",{className:"grow"},"💎 ",t.diamonds," — ",t.egp," ج.م"),R("small",null,{open:"⏳ قيد المراجعة",done:"✓ اتشحن",no:"✕ مرفوض"}[t.status]))))}
-const addDia=(u,n)=>je(uref(u.id),{diamonds:(u.diamonds??0)+n,charged:(u.charged??0)+n});
+const addDia=(u,n)=>je(uref(u.id),{diamonds:(u.diamonds??0)+n,charged:(u.charged??0)+n,vipAt:Date.now()});
 function PayAdmin({ctx}){
   const cfg=useDocData("config","pay"),list=li(()=>Yr(mn(fe,"topups"),ni("status","==","open")),"tpa"),[f,setF]=useS({}),[busy,setBusy]=useS(false),v={...cfg,...f};
   const act=async(t,ok)=>{const u=ctx.byId[t.uid];if(busy||(ok&&!u)||!confirm(ok?"اتأكدت إن الفلوس وصلت؟":"ترفض الطلب؟"))return;setBusy(true);try{await je(Ee(fe,"topups",t.id),{status:ok?"done":"no"});ok&&await addDia(u,t.diamonds)}catch(e){ge(e)}setBusy(false)};
@@ -461,11 +468,21 @@ function PayAdmin({ctx}){
     !list.length&&Empty("مفيش طلبات شحن"),list.map(t=>R("div",{key:t.id,className:"sh-post"},R("b",null,ctx.byId[t.uid]?.name," — 💎 ",t.diamonds," مقابل ",t.egp," ج.م"),R("small",null,PAYS.find(p=>p[0]===t.way)?.[1]," من ",t.ref),t.img?.startsWith("data:image/")&&R("img",{src:t.img,alt:""}),R("div",{className:"sh-row"},R(Btn,{kind:"ok grow",onClick:()=>act(t,true)},"قبول"),R(Btn,{kind:"danger grow",onClick:()=>act(t,false)},"رفض")))))}
 const SVG={"🎙":"M12 3a3 3 0 00-3 3v5a3 3 0 006 0V6a3 3 0 00-3-3M6 11a6 6 0 0012 0M12 17v4M9 21h6","🔇":"M9 9v2a3 3 0 005 2M15 10V6a3 3 0 00-6-.5M6 11a6 6 0 0010 4M12 17v4M9 21h6M4 3l16 18",spk:"M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 010 6M18.500 6a8 8 0 010 12",deaf:"M4 9h4l5-4v14l-5-4H4zM16 9l5 6M21 9l-5 6",pad:"M7 7h10a5 5 0 015 5v2a3 3 0 01-5.500 1.700L15 14H9l-1.500 1.700A3 3 0 012 14v-2a5 5 0 015-5M7 9.500v3M5.500 11h3M16 10h.01M18 12h.01",sofa:"M6 11V7a2 2 0 012-2h8a2 2 0 012 2v4M3 11a2 2 0 014 0v3h10v-3a2 2 0 014 0v7H3zM6 18v2M18 18v2",lock:"M6 11h12v10H6zM8 11V8a4 4 0 018 0v3M12 15v2","→":"M5 12h14M13 6l6 6-6 6","📞":"M5 4h4l2 5-3 2a12 12 0 005 5l2-3 5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2","📹":"M3 7h12v10H3zM15 11l6-4v10l-6-4","🎁":"M4 11h16v10H4zM3 7h18v4H3zM12 7v14M12 7C8 7 7 3 9 3s3 4 3 4 1-4 3-4 1 4-3 4","🔎":"M11 4a7 7 0 100 14 7 7 0 000-14M16 16l5 5","📍":"M12 21s-7-6-7-12a7 7 0 0114 0c0 6-7 12-7 12M12 7a2 2 0 100 4 2 2 0 000-4","🏠":"M3 11l9-8 9 8M5 10v11h14V10","🔔":"M6 17V10a6 6 0 0112 0v7M4 17h16M10 21h4","👑":"M3 18L2 7l6 4 4-7 4 7 6-4-1 11z","▁":"M6 9l6 6 6-6","＋":"M12 5v14M5 12h14","✔":"M5 12l5 5 9-10","⏻":"M12 3v9M7 6a8 8 0 1010 0","✎":"M4 20l1-5L16 4l4 4L9 19zM14 6l4 4","⚙️":"M12 9a3 3 0 100 6 3 3 0 000-6M10 3h4l.5 3 2.6-1.5 2.800 4.8-2.4 1.700 2.400 1.700-2.800 4.8-2.6-1.500-.5 3h-4l-.5-3-2.6 1.500-2.8-4.800L6.500 11 4.1 9.300l2.8-4.800L9.500 6z"};
 const icon=c=>SVG[c]?R("svg",{viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:2,strokeLinecap:"round",strokeLinejoin:"round","aria-hidden":true},R("path",{d:SVG[c]})):c;
+const anim=(a,v,d,o={})=>R("animate",{attributeName:a,values:v,dur:d,repeatCount:"indefinite",...o});
+const spin=(type,values,dur)=>R("animateTransform",{attributeName:"transform",type,values,dur,repeatCount:"indefinite"});
+const ring=n=>Array.from({length:n},(_,i)=>i*360/n);
+const ART={
+"🦋":()=>[[-1,"#b85cff"],[1,"#5cc8ff"]].map(([x,c])=>R("g",{key:x,transform:"translate(50 50) scale("+x+" 1)"},R("g",null,spin("scale","1 1;.35 1;1 1",".7s"),R("path",{d:"M0 0C12-42 48-38 40-10C36 2 14 2 0 0C30 6 38 34 20 36C8 36 2 16 0 0",fill:c,fillOpacity:.85,stroke:"#ffe08a",strokeWidth:1.5}),R("circle",{cx:27,cy:-17,r:5,fill:"#fff",fillOpacity:.7})))),
+"🪷":()=>R("g",{transform:"translate(50 68)"},[-70,70,-40,40,0].map(a=>R("path",{key:a,d:"M0 0C-18-18-12-40 0-52C12-40 18-18 0 0",fill:"#ff6fb5",fillOpacity:.75,stroke:"#fff",transform:"rotate("+a+")"},anim("fill-opacity",".55;.95;.55","1.6s"))),R("circle",{r:7,fill:"#ffd54a"},anim("r","6;10;6","1.6s"))),
+"🏮":()=>R("g",null,spin("rotate","-10 50 8;10 50 8;-10 50 8","1.8s"),R("path",{d:"M50 8v12",stroke:"#d29a3a",strokeWidth:3}),R("path",{d:"M34 20h32l10 20-10 38H34L24 40z",fill:"#e8902a",fillOpacity:.85,stroke:"#7a3d00",strokeWidth:3}),R("ellipse",{cx:50,cy:48,rx:12,ry:20,fill:"#fff3a0"},anim("opacity",".5;1;.5",".9s")),R("path",{d:"M38 78h24l-6 10H44z",fill:"#d29a3a"})),
+"🎆":()=>[[50,38,"#ffd54a"],[26,66,"#ff5c9d"],[74,68,"#5ce1ff"]].map(([x,y,c],k)=>R("g",{key:k,transform:"translate("+x+" "+y+")"},ring(10).map(a=>R("circle",{key:a,r:3,fill:c,transform:"rotate("+a+")"},anim("cx","0;26","1.2s",{begin:k*.4+"s"}),anim("opacity","1;0","1.2s",{begin:k*.4+"s"})))))
+};
+const art=(e,s)=>ART[e]?R("svg",{viewBox:"0 0 100 100",width:s,height:s,"aria-label":e},ART[e]()):e;
 function GiftFx({queue,onDone}){const g=queue[0];useE(()=>{if(!g)return;magic();const t=setTimeout(onDone,2600);return()=>clearTimeout(t)},[g?.key]);
-  return g?R("div",{className:"sh-fx",key:g.key},R("div",null,Array.from({length:14},(_,i)=>R("i",{key:i,style:{"--a":i*26+"deg","--d":(i%3)*.12+"s"}},"✨")),R("b",null,g.e),R("p",null,g.from," ← ",g.to))):null}
+  return g?R("div",{className:"sh-fx",key:g.key},R("div",null,Array.from({length:14},(_,i)=>R("i",{key:i,style:{"--a":i*26+"deg","--d":(i%3)*.12+"s"}},"✨")),R("b",null,art(g.e,230)),R("p",null,g.from," ← ",g.to))):null}
 const fsStr=v=>({stringValue:v}),fsInt=v=>({integerValue:String(v)});
-async function payGift(me,to,e,price,cur,left,roomId){const root=FSURL().split("/v1/")[1],gid=crypto.randomUUID();
-  const r=await idCall(":commit",{method:"POST",body:JSON.stringify({writes:[{update:{name:root+"/users/"+me.id,fields:{[cur]:fsInt(left),lastGift:fsStr(gid)}},updateMask:{fieldPaths:[cur,"lastGift"]}},{update:{name:root+"/gifts/"+gid,fields:{from:fsStr(me.id),to:fsStr(to),e:fsStr(e),price:fsInt(price),cur:fsStr(cur),t:fsInt(Date.now()),room:fsStr(roomId)}},currentDocument:{exists:false}}]})});
+async function payGift(me,to,e,price,cur,left,roomId){const base=FSURL().replace(/\/ids$/,""),root=base.split("/v1/")[1],gid=crypto.randomUUID();
+  const r=await fetch(base+":commit",{method:"POST",headers:{Authorization:"Bearer "+await Qe.currentUser.getIdToken(),"Content-Type":"application/json"},body:JSON.stringify({writes:[{update:{name:root+"/users/"+me.id,fields:{[cur]:fsInt(left),lastGift:fsStr(gid)}},updateMask:{fieldPaths:[cur,"lastGift"]}},{update:{name:root+"/gifts/"+gid,fields:{from:fsStr(me.id),to:fsStr(to),e:fsStr(e),price:fsInt(price),cur:fsStr(cur),t:fsInt(Date.now()),room:fsStr(roomId)}},currentDocument:{exists:false}}]})});
   if(!r.ok)throw new Error("gift "+r.status)}
 async function sendGift(ctx,gift,ids,room){
   const [e,,price,min]=gift,cur=min==null?"coins":"diamonds",cost=price*ids.length,me=ctx.me,have=cur==="coins"?coinsOf(me):me.diamonds??0,unit=cur==="coins"?" 🪙":" 💎";
@@ -482,7 +499,7 @@ function GiftPicker({ctx,preset,candidates,room,onDone}){
   const list=candidates.filter(u=>u.id!==ctx.me.id),all=list.length>0&&list.every(u=>sel.includes(u.id));
   return R(Frag,null,
     R("p",{className:"sh-coins"},"🪙 ",coinsOf(ctx.me),"   💎 ",ctx.me.diamonds??0),
-    R("div",{className:"sh-gifts"},GIFTS.map(g=>R("button",{key:g[0],type:"button",className:gift===g?"on":"",onClick:()=>setGift(g)},R("b",null,g[0]),R("span",null,g[1]),R("small",null,g[2]," 🪙")))),
+    R("div",{className:"sh-gifts"},GIFTS.map(g=>R("button",{key:g[0],type:"button",className:gift===g?"on":"",onClick:()=>setGift(g)},R("b",null,art(g[0],40)),R("span",null,g[1]),R("small",null,g[2]," 🪙")))),
     R("strong",null,"💎 هدايا الماس"),R("div",{className:"sh-gifts"},DGIFTS.map(g=>R("button",{key:g[0],type:"button",className:gift===g?"on":"",onClick:()=>setGift(g)},R("b",null,g[0]),R("span",null,g[1]),R("small",null,g[2]," 💎"),g[3]>0&&R("small",null,(vipOf(ctx.me)<g[3]?"🔒 ":"")+"VIP "+g[3])))),
     R("div",{className:"sh-row between"},R("strong",null,"المرسل إليه (",sel.length,")"),R(Btn,{kind:"ghost sm",onClick:()=>setSel(all?[]:list.map(u=>u.id))},all?"إلغاء التحديد":"تحديد الكل")),
     R("div",{className:"sh-picklist"},list.length?list.map(u=>R("label",{key:u.id,className:"sh-pick"},R("input",{type:"checkbox",checked:sel.includes(u.id),onChange:()=>setSel(sel.includes(u.id)?sel.filter(x=>x!==u.id):[...sel,u.id])}),R(Av,{u,s:34}),R("span",null,u.name))):Empty("مفيش حد تبعتله هنا")),
@@ -649,6 +666,7 @@ function Me({ctx,onSettings}){
     R(ShCover,{u:me}),
     R("div",{className:"sh-hero"},R(Av,{u:me,s:72}),R("div",{className:"grow min0"},R("h2",null,On()?"👑 ":"",me.name),R(IdChip,{id:me.sid}),R("div",{className:"sh-row stats"},R("span",null,R("b",null,ctx.people.filter(u=>u.following?.includes(me.id)).length)," متابع"),R("span",null,R("b",null,me.following?.length??0)," بتتابع"),R("span",null,R("b",null,coinsOf(me))," 🪙"))),R(Ico,{label:"تعديل بياناتي",onClick:onSettings},"✎")),
     (me.bio||me.hobby||me.address||me.birth)&&R("div",{className:"sh-card"},me.bio&&R("p",null,me.bio),R("div",{className:"sh-col"},R(ShInfo,{u:me}))),
+    R(Visitors,{ctx}),
     R(ShPeople,{ctx}),
     R("div",{className:"sh-card"},R("b",null,"المستوى "+lvOf(me)+" • "+(me.xp??0)+" نقطة"),R("progress",{max:50*(lvOf(me)**2-(lvOf(me)-1)**2),value:(me.xp??0)-50*(lvOf(me)-1)**2,style:{width:"100%"}}),R(ShBadges,{u:me,all:true})),
     R(VipCard,{ctx,u:me}),
@@ -686,8 +704,16 @@ function ShBadges({u,all}){
     R("svg",{viewBox:"0 0 48 48",width:54,height:54},R("path",{d:"M24 2l19 10v24L24 46 5 36V12z",fill:c2,stroke:c1,strokeWidth:3}),R("path",{d,fill:c1,fillRule:"evenodd"})),
     R("figcaption",null,name,!on&&R("small",null,(k==="msgs"?n+" رسالة":k==="play"?n+" دقيقة لعب":"مستوى "+n))))));
 }
+function Visitors({ctx}){
+  const [open,setOpen]=useS(false),me=ctx.me;
+  if(!On()&&!(Date.now()-(me.vipAt??0)<2592e6))return null;
+  return R(Frag,null,R(Btn,{kind:"gold wide",onClick:()=>setOpen(true)},"👀 مين زار ملفي"),open&&R(VisitList,{ctx,onClose:()=>setOpen(false)}))}
+function VisitList({ctx,onClose}){
+  const list=li(()=>Yr(mn(fe,"visits"),ni("to","==",ctx.me.id)),"v"+ctx.me.id).slice().sort((a,b)=>b.at-a.at);
+  return R(Sheet,{title:"👀 زوار ملفك",onClose,full:true},!list.length&&Empty("لسه محدش زارك"),list.map(v=>R("div",{key:v.by,className:"sh-item"},R(Av,{u:ctx.byId[v.by],s:40}),R("span",{className:"grow"},ctx.byId[v.by]?.name??"عضو"),R("small",null,new Date(v.at).toLocaleDateString("ar-EG")))))}
 function Profile({ctx,uid,onClose,danger}){
   const u=ctx.byId[uid],me=ctx.me,[warnOpen,setWarn]=useS(!!danger);
+  useE(()=>{uid!==me.id&&Qd(Ee(fe,"visits",uid+"_"+me.id),{to:uid,by:me.id,at:Date.now()}).catch(warn)},[uid]);
   if(!u)return null;const following=me.following?.includes(uid);
   return R(Sheet,{title:"الملف الشخصي",onClose,full:true},
     uid!==me.id&&R("button",{type:"button",className:"sh-danger","aria-label":"إبلاغ أو حظر","aria-expanded":warnOpen,onClick:()=>setWarn(!warnOpen)},"!"),
@@ -695,6 +721,8 @@ function Profile({ctx,uid,onClose,danger}){
     R("div",{className:"sh-prof"},R(ShCover,{u}),R("div",{className:"sh-ring "+(vipOf(u)?tierOf(vipOf(u)):"")},R(Av,{u,s:96})),R("h2",null,u.role==="owner"?"👑 ":"",u.name,R(Vip,{u})),R(IdChip,{id:u.sid}),u.bio&&R("p",null,u.bio),R(ShInfo,{u}),(u.country||u.gender)&&R("small",null,[u.country,u.gender].filter(Boolean).join(" - ")),R("div",{className:"sh-row"},R("span",null,R("b",null,ctx.people.concat(ctx.me).filter(x=>x.following?.includes(uid)).length)," متابع"),R("span",null,R("b",null,u.following?.length??0)," بيتابع"))),
     R(ShBadges,{u}),
     R(VipCard,{ctx,u}),
+    uid===me.id&&R(Visitors,{ctx}),
+    On()&&uid!==me.id&&R("div",{className:"sh-card"},R("b",null,"👑 بيانات تظهر للمالك بس"),R("p",null,"🪙 "+coinsOf(u)+"  •  💎 "+(u.diamonds??0)+"  •  شحن "+(u.charged??0)/10+" ج.م"+(u.banned?"  •  محظور":""))),
     uid!==me.id&&R("div",{className:"sh-row"},R(Btn,{kind:"main grow",onClick:()=>toggle(ctx,"following",uid)},following?"إلغاء المتابعة":"+ متابعة"),R(Btn,{kind:"grow",onClick:()=>ctx.dm(uid)},"💬 رسالة"),R(Btn,{kind:"gold grow",onClick:()=>ctx.giftTo(uid)},"🎁 هدية")),
     R(Posts,{ctx,uid}))}
 const hashPin=async v=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode("shilla:"+v)))).map(x=>x.toString(16).padStart(2,"0")).join("");
@@ -976,7 +1004,6 @@ R("main",{className:"sh-main"},
           R("div",{className:"sh-rows"},chatList.map(row)),
           !chatList.length&&Empty(msgTab==="private"?"مفيش دردشات مع أصحابك لسه 👋":"مفيش مجموعات لسه")),
         tab==="me"&&R(Me,{ctx,onSettings:()=>setSheet({k:"edit"})})),
-      R(ContactBar),
       R("nav",{className:"sh-nav"},nav("games","الألعاب","🎮"),nav("home","الرئيسية","🏠"),R("button",{type:"button",className:"plus","aria-label":"غرفة جديدة",onClick:newRoom},"+"),nav("msg","الرسايل","💬",unreadN||null),nav("me","حسابي","👤"))),
     room&&R(Room,{key:room.id,ctx,room,hidden:mini}),
     room&&mini&&!ludo&&R("div",{className:"sh-float"},R("button",{type:"button",onClick:()=>{setSheet(null);setProf(null);setMini(false)}},R("img",{src:oy(room),alt:""}),R("span",null,room.name)),R("button",{type:"button","aria-label":"خروج من الغرفة",onClick:()=>ctx.closeRoom()},"✕")),
@@ -1013,8 +1040,8 @@ R("main",{className:"sh-main"},
 function App(){
   const [user,setUser]=useS(void 0),[doc,setDoc]=useS(null);
   useE(()=>qm(Qe,setUser),[]);
-  useE(()=>{setDoc(null);if(!user)return;const ref=uref(user.uid);return Kd(ref,s=>{s.exists()?setDoc({id:s.id,...s.data()}):uy||Qd(ref,{name:(user.displayName||user.email?.split("@")[0]||"عضو "+user.uid.slice(0,4)).slice(0,30),role:"user",banned:false}).catch(ge)},warn)},[user]);
-  const body=user===null?R(Frag,null,R(mD,null),R("a",{href:"privacy.html",target:"_blank",className:"sh-privacy"},"سياسة الخصوصية"),R(ContactBar)):doc?doc.banned?R("div",{className:"sh-center"},R("p",null,"الحساب ده محظور"),R(Btn,{onClick:()=>Xc(Qe)},"خروج")):R(Lock,{key:doc.id,me:doc},R(Shell,{me:doc})):R("img",{src:ly,alt:"جاري التحميل",className:"sh-loading"});
+  useE(()=>{setDoc(null);if(!user)return;const ref=uref(user.uid);return Kd(ref,s=>{s.exists()?setDoc({id:s.id,...s.data()}):uy||Qd(ref,{name:(user.displayName||user.email?.split("@")[0]||"عضو "+user.uid.slice(0,4)).slice(0,30),role:"user",banned:false,coins:15,createdAt:Jd()}).catch(ge)},warn)},[user]);
+  const body=user===null?R(Frag,null,R(mD,null),R(ContactBar),R("a",{href:"privacy.html",target:"_blank",className:"sh-privacy"},"سياسة الخصوصية")):doc?doc.banned?R("div",{className:"sh-center"},R("p",null,"الحساب ده محظور"),R(Btn,{onClick:()=>Xc(Qe)},"خروج")):R(Lock,{key:doc.id,me:doc},R(Shell,{me:doc})):R("img",{src:ly,alt:"جاري التحميل",className:"sh-loading"});
   return R("div",{dir:"rtl",className:"sh-app"},body)}
 (0,aE.createRoot)(document.getElementById("root")).render(R(App,null));
 })();
@@ -1059,6 +1086,14 @@ document.addEventListener("visibilitychange",()=>document.visibilityState==="vis
 .sh-pip video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 .sh-novideo{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#ddd;background:linear-gradient(160deg,#2b0a5c,#120626)}
 .sh-avcall{display:flex;justify-content:center;padding:30px 0}.sh-avcall .sh-av{box-shadow:0 0 0 8px #ffffff1f,0 0 40px #9b5cf099;width:140px!important;height:140px!important}
+.sh-app>:has(~.sh-privacy){flex:1 1 0;min-height:0;overflow-y:auto}.sh-app>.sh-privacy{padding-bottom:calc(48px + env(safe-area-inset-bottom))}
+.sh-app .sh-contact{padding:6px 10px;background:none;border:0}
+.sh-app .sh-ico{background:#ffffff8c;border:1px solid #8e1f9e33;box-shadow:inset 0 1px 0 #fff,0 4px 14px #4c0d8f1f;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.sh-app .sh-room>header .sh-ico,.sh-app .sh-room .sh-composer .sh-ico:not(.main){background:#ffffff24;border-color:#ffffff40;box-shadow:none}
+.sh-app .sh-nav{background:#ffffffb8;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid #ffffffcc}
+.sh-app .sh-ring{background:conic-gradient(from 45deg,#f0c46acc,#a86be033,#8e1f9ecc,#5cc8ff33,#f0c46acc);box-shadow:0 0 18px #a86be066,inset 0 0 6px #fff}
+.sh-app .sh-av.newbie{box-shadow:0 0 0 2px #fff,0 0 0 5px #2fd6a599,0 0 14px 6px #5cc8ff55;animation:sh-new 2s ease-in-out infinite}
+@keyframes sh-new{50%{box-shadow:0 0 0 2px #fff,0 0 0 6px #5cc8ff88,0 0 20px 9px #2fd6a544}}
 .sh-callstatus{font-weight:700;letter-spacing:.3px}
 .sh-call .sh-row.center{gap:14px}.sh-call .sh-btn{width:56px;height:56px;border-radius:50%;font-size:22px;display:flex;align-items:center;justify-content:center;padding:0}</style>
 <script>
