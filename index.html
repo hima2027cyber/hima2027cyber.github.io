@@ -38,6 +38,8 @@ addEventListener('load', function () {
 button.sh-row{border:0;background:none;color:inherit;padding:0}
 .sh-top{display:flex;align-items:center;justify-content:space-between;padding:10px 10px 4px;gap:4px}.sh-top .icons{gap:4px}.sh-top .sh-ico{width:36px;height:36px;font-size:16px}
 .sh-main{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:12px}.sh-main>*{flex-shrink:0}
+.sh-contact{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 10px;padding:5px 10px 20px;font-size:.72rem;background:#f6efff;border-top:1px solid var(--line)}
+.sh-contact a{color:var(--p);font-weight:900;text-decoration:none}
 .sh-ico{position:relative;width:40px;height:40px;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--ink);box-shadow:0 2px 8px #4c0d8f1a;font-size:18px;padding:0}.sh-ico.main,.sh-ico.main:hover{background:var(--grad);color:#fff;border:0}
 .sh-badge{position:absolute;top:-3px;left:-3px;min-width:12px;height:12px;border-radius:9px;background:#e5484d;color:#fff;font:700 10px/14px sans-serif;font-style:normal;padding:0 3px}
 .sh-av{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;border-radius:50%;object-fit:cover;background:#e5d4fb;color:#4c0d8f;font-weight:900}
@@ -285,6 +287,9 @@ service cloud.firestore {
       allow read: if signedIn() && (me() == uid
         || exists(/databases/$(database)/documents/nearby/$(me())));
       allow write: if signedIn() && me() == uid;
+    }
+    match /config/contact {
+      allow read: if true;
     }
     match /config/{doc} {
       allow read: if signedIn();
@@ -812,12 +817,31 @@ function TurnAdmin({turn}){const [f,setF]=useS({urls:"",username:"",credential:"
 function RulesAdmin(){const text=document.getElementById("rules-src").textContent.trim(),box=useR(null),[done,setDone]=useS(false);
   const copy=()=>{const manual=()=>{box.current.select();document.execCommand("copy")&&setDone(true)};navigator.clipboard?navigator.clipboard.writeText(text).then(()=>setDone(true),manual):manual()};
   return R("div",{className:"sh-col"},R("p",{className:"sh-note"},"انسخ القواعد، وفي Firebase افتح Firestore ثم Rules، احتفظ بنسخة من القديم، الصق الجديد ودوس Publish."),R(Btn,{kind:"main wide",onClick:copy},done?"اتنسخت ✓":"📋 انسخ القواعد"),R("textarea",{ref:box,className:"sh-input",readOnly:true,dir:"ltr",rows:12,value:text}))}
+function ContactBar(){
+  const c=useDocData("config","contact"),place=c?[c.city,c.gov,c.country].filter(Boolean).join("، "):"";
+  if(!c||c.on===false||!(c.phone||place))return null;
+  return R("footer",{className:"sh-contact"},R("b",null,"تواصل معنا"),c.phone&&R("a",{href:"tel:"+c.phone.replace(/[^0-9+]/g,""),dir:"ltr"},"📞 "+c.phone),place&&R("span",null,"📍 "+place))}
+function ContactAdmin(){
+  const saved=useDocData("config","contact"),[f,setF]=useS({}),[busy,setBusy]=useS(false),v={phone:"",city:"",gov:"",country:"",on:true,...saved,...f},set=d=>setF(x=>({...x,...d}));
+  const locate=()=>{if(!navigator.geolocation)return alert("الجهاز مش بيدعم تحديد الموقع");setBusy(true);
+    navigator.geolocation.getCurrentPosition(async p=>{try{
+      const r=await fetch("https://api.bigdatacloud.net/data/reverse-geocode-client?latitude="+p.coords.latitude+"&longitude="+p.coords.longitude+"&localityLanguage=ar");
+      if(!r.ok)throw 0;const d=await r.json();set({city:d.city||d.locality||"",gov:d.principalSubdivision||"",country:d.countryName||""})
+    }catch(e){alert("معرفتش أجيب اسم المكان، جرب تاني أو اكتبه بإيدك")}setBusy(false)},
+    ()=>{setBusy(false);alert("اسمح للتطبيق يوصل لموقعك وجرب تاني")},{timeout:15000})};
+  const field=(k,l,extra)=>R("input",{className:"sh-input",placeholder:l,"aria-label":l,maxLength:40,value:v[k],onChange:e=>set({[k]:e.target.value}),...extra});
+  return R("form",{className:"sh-col",onSubmit:e=>{e.preventDefault();Qd(Ee(fe,"config","contact"),{phone:v.phone.trim(),city:v.city.trim(),gov:v.gov.trim(),country:v.country.trim(),on:!!v.on}).then(()=>alert("اتحفظ"),ge)}},
+    field("phone","رقم التليفون",{type:"tel",dir:"ltr"}),
+    R(Btn,{kind:"wide",type:"button",disabled:busy,onClick:locate},busy?"بحدد الموقع...":"📍 حدد موقعي"),
+    field("city","المدينة"),field("gov","المحافظة"),field("country","البلد"),
+    R("label",{className:"sh-pick"},R("input",{type:"checkbox",checked:!!v.on,onChange:e=>set({on:e.target.checked})}),"إظهار للمستخدمين"),
+    R(Btn,{kind:"main wide",type:"submit"},"حفظ"))}
 function Admin({ctx,ad,onClose}){
   const reports=li(()=>Yr(mn(fe,"reports"),sy("at","desc")),"reports"),[tab,setTab]=useS("ad"),[q,setQ]=useS(""),open=reports.filter(r=>r.status==="open");
   const ban=u=>u&&u.id!==ctx.me.id&&confirm((u.banned?"تفك حظر ":"تحظر ")+u.name+"؟")&&je(uref(u.id),{banned:!u.banned}).catch(ge);
   return R(Sheet,{title:"👑 لوحة المالك",onClose,full:true},
-    R(Tabs,{items:[["ad","الإعلان"],["reports","البلاغات "+open.length],["users","الأعضاء"],["rooms","الغرف"],["turn","الصوت"],["rules","القواعد"],["pay","الشحن"]],value:tab,onChange:setTab}),
-    tab==="ad"&&R(AdAdmin,{ad}),tab==="turn"&&R(TurnAdmin,{turn:ctx.turn}),
+    R(Tabs,{items:[["ad","الإعلان"],["reports","البلاغات "+open.length],["users","الأعضاء"],["rooms","الغرف"],["turn","الصوت"],["rules","القواعد"],["pay","الشحن"],["contact","التواصل"]],value:tab,onChange:setTab}),
+    tab==="contact"&&R(ContactAdmin),tab==="ad"&&R(AdAdmin,{ad}),tab==="turn"&&R(TurnAdmin,{turn:ctx.turn}),
     tab==="rules"&&R(RulesAdmin),tab==="pay"&&R(PayAdmin,{ctx}),
     tab==="reports"&&R(Frag,null,!open.length&&Empty("مفيش بلاغات جديدة ✅"),open.map(r=>R("div",{key:r.id,className:"sh-item wrap"},R("span",{className:"grow"},R("b",null,ctx.byId[r.target]?.name??"محذوف"),": ",r.reason," — من ",ctx.byId[r.by]?.name??"عضو"),R(Btn,{kind:"sm",onClick:()=>ctx.profile(r.target)},"الملف"),R(Btn,{kind:"sm danger",onClick:()=>ban(ctx.byId[r.target])},ctx.byId[r.target]?.banned?"فك":"حظر"),R(Btn,{kind:"sm",onClick:()=>je(Ee(fe,"reports",r.id),{status:"done"}).catch(ge)},"تم")))),
     tab==="users"&&R(Frag,null,R("input",{className:"sh-input",placeholder:"اسم أو أيدي",value:q,onChange:e=>setQ(e.target.value)}),ctx.people.filter(u=>u.id!==ctx.me.id&&(u.name?.includes(q)||String(u.sid)===q)).slice(0,60).map(u=>R("div",{key:u.id,className:"sh-item"},R("button",{type:"button",className:"sh-row grow min0",onClick:()=>ctx.profile(u.id)},R(Av,{u,s:34}),R("span",null,u.name)),R(Btn,{kind:"sm gold",onClick:()=>{const n=Math.floor(+prompt("تضيف كام عملة لـ "+u.name+"؟","100"));n>0&&je(uref(u.id),{coins:coinsOf(u)+n}).catch(ge)}},"+🪙"),R(Btn,{kind:"sm",onClick:()=>confirm((u.agent?"تلغي وكالة ":"تعيّن وكيل شحن: ")+u.name+"؟")&&je(uref(u.id),{agent:!u.agent}).catch(ge)},u.agent?"✖ وكيل":"💼 وكيل"),R(Btn,{kind:"sm",onClick:()=>{const n=Math.floor(+prompt("تضيف كام ماسة لـ "+u.name+"؟","100"));n>0&&addDia(u,n).catch(ge)}},"+💎"),R(Btn,{kind:"sm danger",onClick:()=>ban(u)},u.banned?"فك":"حظر")))),
@@ -952,6 +976,7 @@ R("main",{className:"sh-main"},
           R("div",{className:"sh-rows"},chatList.map(row)),
           !chatList.length&&Empty(msgTab==="private"?"مفيش دردشات مع أصحابك لسه 👋":"مفيش مجموعات لسه")),
         tab==="me"&&R(Me,{ctx,onSettings:()=>setSheet({k:"edit"})})),
+      R(ContactBar),
       R("nav",{className:"sh-nav"},nav("games","الألعاب","🎮"),nav("home","الرئيسية","🏠"),R("button",{type:"button",className:"plus","aria-label":"غرفة جديدة",onClick:newRoom},"+"),nav("msg","الرسايل","💬",unreadN||null),nav("me","حسابي","👤"))),
     room&&R(Room,{key:room.id,ctx,room,hidden:mini}),
     room&&mini&&!ludo&&R("div",{className:"sh-float"},R("button",{type:"button",onClick:()=>{setSheet(null);setProf(null);setMini(false)}},R("img",{src:oy(room),alt:""}),R("span",null,room.name)),R("button",{type:"button","aria-label":"خروج من الغرفة",onClick:()=>ctx.closeRoom()},"✕")),
@@ -989,7 +1014,7 @@ function App(){
   const [user,setUser]=useS(void 0),[doc,setDoc]=useS(null);
   useE(()=>qm(Qe,setUser),[]);
   useE(()=>{setDoc(null);if(!user)return;const ref=uref(user.uid);return Kd(ref,s=>{s.exists()?setDoc({id:s.id,...s.data()}):uy||Qd(ref,{name:(user.displayName||user.email?.split("@")[0]||"عضو "+user.uid.slice(0,4)).slice(0,30),role:"user",banned:false}).catch(ge)},warn)},[user]);
-  const body=user===null?R(Frag,null,R(mD,null),R("a",{href:"privacy.html",target:"_blank",className:"sh-privacy"},"سياسة الخصوصية")):doc?doc.banned?R("div",{className:"sh-center"},R("p",null,"الحساب ده محظور"),R(Btn,{onClick:()=>Xc(Qe)},"خروج")):R(Lock,{key:doc.id,me:doc},R(Shell,{me:doc})):R("img",{src:ly,alt:"جاري التحميل",className:"sh-loading"});
+  const body=user===null?R(Frag,null,R(mD,null),R("a",{href:"privacy.html",target:"_blank",className:"sh-privacy"},"سياسة الخصوصية"),R(ContactBar)):doc?doc.banned?R("div",{className:"sh-center"},R("p",null,"الحساب ده محظور"),R(Btn,{onClick:()=>Xc(Qe)},"خروج")):R(Lock,{key:doc.id,me:doc},R(Shell,{me:doc})):R("img",{src:ly,alt:"جاري التحميل",className:"sh-loading"});
   return R("div",{dir:"rtl",className:"sh-app"},body)}
 (0,aE.createRoot)(document.getElementById("root")).render(R(App,null));
 })();
